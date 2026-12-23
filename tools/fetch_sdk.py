@@ -160,17 +160,18 @@ def fetch_git(lock: dict, local: Path | None) -> int:
             git("-C", work, "remote", "add", "origin", url)
             # Only that commit, and only the files sdk/ checks out (a blob-less fetch).
             got = git("-C", work, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit)
-            if got.returncode == 0:
+            if got.returncode != 0:
+                say(f"{url}: {last_line(got)}")
+                continue
+            # Only sdk/, as the repository has it (no line-ending changes from the user's settings).
+            # Its blobs come from this address: a checkout that fails tries the next one.
+            done = git("-C", work, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+                       "checkout", "-q", commit, "--", "sdk")
+            if done.returncode == 0 and (work / "sdk" / "cmake").is_dir():
                 break
-            say(f"{url}: {last_line(got)}")
+            say(f"{url}: no sdk/ checked out: {(done.stderr or done.stdout).strip() or 'no sdk/cmake/'}")
         else:
-            say(f"no address had the commit {commit}")
-            return 1
-        # Only sdk/, as the repository has it (no line-ending changes from the user's settings).
-        done = git("-C", work, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
-                   "checkout", "-q", commit, "--", "sdk")
-        if done.returncode != 0 or not (work / "sdk" / "cmake").is_dir():
-            say(f"the commit {commit} has no SDK (sdk/cmake/)")
+            say(f"no address gave the SDK of the commit {commit}")
             return 1
         remove(dest / top)
         (work / "sdk").rename(dest / top)
