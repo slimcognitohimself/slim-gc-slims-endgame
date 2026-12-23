@@ -1,0 +1,1727 @@
+{
+  "format": 2,
+  "id": "rac2-slims-endgame",
+  "name": "Slim's Endgame",
+  "version": "1.0.0",
+  "author": "Slim Cognito",
+  "description": "Fully featured alternative to NG++ with a focus on greater challenge, progression and reward, built to feel seamless in the world of Going Commando.",
+  "license": "MIT",
+  "type": "native",
+  "api": "1.16",
+  "games": {
+    "rac2": [
+      "ntsc",
+      "ntsc2",
+      "pal"
+    ]
+  },
+  "assets": "assets",
+  "hooks": [
+    "rac2.vendor.build_list",
+    "rac2.player.update",
+    "rac2.vendor.price",
+    "rac2.item.upgrade",
+    "rac2.text.by_id",
+    "rac2.item.colors",
+    "rac2.vendor.draw_list",
+    "rac2.item.version_color",
+    "rac2.combat.get_hit",
+    "rac2.combat.post_hit",
+    "rac2.moby.record_death",
+    "rac2.level.load",
+    "rac2.player.take_damage",
+    "rac2.bolt.spawn_pickup",
+    "rac2.bolt.collect",
+    "rac2.moby.nanotech_ball.update",
+    "rac2.hud.quick_select.draw",
+    "rac2.moby.crystal_pickup.update",
+    "rac2.hero.update_collection_progress",
+    "rac2.player.nanotech_steps"
+  ],
+  "multiplayer": "solo",
+  "settings": [
+    {
+      "key": "slim_refund",
+      "name": "Platinum Bolt Slim Refund",
+      "type": "bool",
+      "default": false,
+      "description": "Refunds the Platinum Bolts spent in the save you load on Slim Cognito's weapon mods (Acid, Lock-On...), to buy Platinum Weapons with."
+    },
+    {
+      "key": "raritanium_x3",
+      "name": "Raritanium x3 on Tabora and Grelbin",
+      "type": "bool",
+      "default": true,
+      "description": "Each raritanium the Mining Vehicle mines on Tabora and Grelbin is 3x the value."
+    },
+    {
+      "key": "mining_vehicle",
+      "name": "Tanky Raritanium Mining Ship",
+      "type": "bool",
+      "default": true,
+      "description": "Improves the Mining Ships on Tabora and Grelbin by strengthening them and decreasing their speed a little to make them easier to control."
+    },
+    {
+      "key": "ryno_ricochet",
+      "name": "RYNO II Ricochet",
+      "type": "bool",
+      "default": true,
+      "description": "Each Hyper+ RYNO II rocket that hits an enemy ricochets Chopper-style. The number of ricochets increases to a max of 3 at the max upgrade level."
+    },
+    {
+      "key": "zodiac_real_damage",
+      "name": "Zodiac Real Damage",
+      "type": "bool",
+      "default": true,
+      "description": "Every version of the Zodiac hits each enemy in range once for 1.8 times its damage figure. This lets it actually hurt bosses and averages out to around normal use otherwise."
+    },
+    {
+      "key": "zodiac_all_around",
+      "name": "Zodiac 360",
+      "type": "bool",
+      "default": true,
+      "description": "Every version of the Zodiac hits enemies behind Ratchet, off-camera."
+    },
+    {
+      "key": "bronze_bolts",
+      "name": "Bronze Bolts",
+      "type": "bool",
+      "default": true,
+      "description": "From Challenge Mode 1: Some planets' toughest enemies can drop valuable Bronze Boltss."
+    },
+    {
+      "key": "cobalt_bolts",
+      "name": "Cobalt Bolts",
+      "type": "bool",
+      "default": true,
+      "description": "From Challenge Mode 2: Cobalt Bolts begin appearing, which are even more valuable than Bronze."
+    },
+    {
+      "key": "xp_grelbin_protopets",
+      "name": "XP: Grelbin Protopets",
+      "section": "XP Tweaks",
+      "type": "bool",
+      "default": true,
+      "description": "Protopets on Grelbin give equivelant XP to Damosel's Protopets. (To help you resist the pull of the XP farm.)"
+    },
+    {
+      "key": "xp_slow_weapons",
+      "name": "XP: Slower Lancer, Gravity Bomb, Blitz, Pulse Rifle, Lava Gun",
+      "section": "XP Tweaks",
+      "type": "bool",
+      "default": true,
+      "description": "These weapons gain 35% less XP across both Casual and Hardcore Modes. Hardcore's existing XP debuff stacks with this."
+    },
+    {
+      "key": "xp_arena_bosses",
+      "name": "XP: First Arena Boss Kills",
+      "section": "XP Tweaks",
+      "type": "bool",
+      "default": true,
+      "description": "The first kill on an arena boss grants a fair share of XP. Kils after return to the normal amount."
+    },
+    {
+      "key": "xp_snivelak_mech",
+      "name": "XP: Snivelak Giganto Mech",
+      "section": "XP Tweaks",
+      "type": "bool",
+      "default": true,
+      "description": "Grants XP for killing that absolute bastard."
+    },
+    {
+      "key": "xp_barlow",
+      "name": "XP: Barlow 15% Debuff",
+      "section": "XP Tweaks",
+      "type": "bool",
+      "default": true,
+      "description": "Barlow feels overtuned in the base game, this brings it down to a more reasonable amount. Stacks with Hardcore XP debuffs."
+    },
+    {
+      "key": "xp_half_gadgets",
+      "name": "XP: Quicker Spiderbot, Synthenoid, Clank Zapper",
+      "section": "XP Tweaks",
+      "type": "bool",
+      "default": true,
+      "description": "These weapons absorb 2x the nanomites they normally would. This bonus is applied before Hardcore's debuff, landing Hardcore around the same rate as the base game."
+    },
+    {
+      "key": "lancer_effects_off",
+      "name": "Platinum Heavy Lancer: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Knockback on first and every fifth hit on a target."
+    },
+    {
+      "key": "nuke_effects_off",
+      "name": "Platinum Mini-Nuke: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "4 seconds of DOT AOE"
+    },
+    {
+      "key": "multistar_effects_off",
+      "name": "Platinum Multi-Star: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Move while firing and blades fly longer and hit more times."
+    },
+    {
+      "key": "hk22_effects_off",
+      "name": "Platinum HK22 Gun: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Intelligent non-wasteful targeting and small AOE."
+    },
+    {
+      "key": "vaporizer_effects_off",
+      "name": "Platinum Vaporizer: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "3 shot burst fire and increased range."
+    },
+    {
+      "key": "megaturret_effects_off",
+      "name": "Platinum Megaturret Glove: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Doubled rate of fire. tripled missile velocity, kills with a turret refresh that turret to full lifespan / ammo for free."
+    },
+    {
+      "key": "blitz_effects_off",
+      "name": "Platinum Blitz Cannon: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Kills stack fire rate and have a chance to return ammo."
+    },
+    {
+      "key": "kilonoid_effects_off",
+      "name": "Platinum Kilonoid: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Consecutive hits on the same target without switching targets stack fire rate and damage."
+    },
+    {
+      "key": "meteor_effects_off",
+      "name": "Platinum Meteor Gun: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Straight firing, quadrupled velocity and range."
+    },
+    {
+      "key": "bouncer_effects_off",
+      "name": "Platinum Heavy Bouncer: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Bomblets are less fragile and wasteful and if they don't find a target or explode by their normal expiry they launch at high speed towards the nearest enemy."
+    },
+    {
+      "key": "megarocket_effects_off",
+      "name": "Platinum Megarocket Cannon: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Massively improved AOE."
+    },
+    {
+      "key": "plasma_effects_off",
+      "name": "Platinum Plasma Storm: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "At the end of a plasma orb's life it fires tendrils once more at all enemies in range regardless of if it's hit them before."
+    },
+    {
+      "key": "tetrabomb_effects_off",
+      "name": "Platinum Tetrabomb Gun: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Mines fly twice as fast (This has more utility than you might think and this weapon does NOT need more of a buff."
+    },
+    {
+      "key": "tankbot_effects_off",
+      "name": "Platinum Tankbot Glove: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Doubled lifespan and touching enemies no longer self-destructs."
+    },
+    {
+      "key": "sheepinator_effects_off",
+      "name": "Platinum Black Sheepinator: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "50% range increase."
+    },
+    {
+      "key": "tesla_effects_off",
+      "name": "Platinum Tesla Barrier: Toggle Platinum Effects Off",
+      "section": "Platinum Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Stores a portion of all damage absorbed and dealt by the shield in a pool that releases violently when the it breaks."
+    },
+    {
+      "key": "lancer_visuals_off",
+      "name": "Platinum Heavy Lancer: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "nuke_visuals_off",
+      "name": "Platinum Mini-Nuke: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "multistar_visuals_off",
+      "name": "Platinum Multi-Star: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "hk22_visuals_off",
+      "name": "Platinum HK22 Gun: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "vaporizer_visuals_off",
+      "name": "Platinum Vaporizer: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "megaturret_visuals_off",
+      "name": "Platinum Megaturret Glove: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "blitz_visuals_off",
+      "name": "Platinum Blitz Cannon: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "kilonoid_visuals_off",
+      "name": "Platinum Kilonoid: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "meteor_visuals_off",
+      "name": "Platinum Meteor Gun: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "bouncer_visuals_off",
+      "name": "Platinum Heavy Bouncer: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "megarocket_visuals_off",
+      "name": "Platinum Megarocket Cannon: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "plasma_visuals_off",
+      "name": "Platinum Plasma Storm: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "tetrabomb_visuals_off",
+      "name": "Platinum Tetrabomb Gun: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "tankbot_visuals_off",
+      "name": "Platinum Tankbot Glove: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "sheepinator_visuals_off",
+      "name": "Platinum Black Sheepinator: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "tesla_visuals_off",
+      "name": "Platinum Tesla Barrier: Toggle Platinum Visuals Off",
+      "section": "Platinum Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "visibomb_gold_off",
+      "name": "Gold Visibomb: Toggle Gold Effects Off",
+      "section": "Gold Effects",
+      "type": "bool",
+      "default": false,
+      "description": "AOE increase and enemies that take Visibomb damage take increased damage from all sources for a short time."
+    },
+    {
+      "key": "teslaclaw_gold_off",
+      "name": "Gold Tesla Claw: Toggle Gold Effects Off",
+      "section": "Gold Effects",
+      "type": "bool",
+      "default": false,
+      "description": "More efficient damage speed and multiplied chaining."
+    },
+    {
+      "key": "decoy_gold_off",
+      "name": "Gold Decoy Glove: Toggle Gold Effects Off",
+      "section": "Gold Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Health increase based on the amount of aggro'd enemies and actually decent explosive damage on expiry."
+    },
+    {
+      "key": "bombglove_gold_off",
+      "name": "Gold Bomb Glove: Toggle Gold Effects Off",
+      "section": "Gold Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Kills throw a second bomb at the nearest enemy."
+    },
+    {
+      "key": "walloper_gold_off",
+      "name": "Gold Walloper: Toggle Gold Effects Off",
+      "section": "Gold Effects",
+      "type": "bool",
+      "default": false,
+      "description": "Each kill gives 10% more damage, a 10% faster punch and 10% more reach for 30 s, stacking."
+    },
+    {
+      "key": "lancer_obsidian_off",
+      "name": "Heavy Lancer: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "nuke_obsidian_off",
+      "name": "Nuke: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "multistar_obsidian_off",
+      "name": "Multi-Star: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "hk22_obsidian_off",
+      "name": "HK22 Gun: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "vaporizer_obsidian_off",
+      "name": "Vaporizer: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "megaturret_obsidian_off",
+      "name": "Megaturret Glove: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "blitz_obsidian_off",
+      "name": "Blitz Gun: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "kilonoid_obsidian_off",
+      "name": "Kilonoid: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "meteor_obsidian_off",
+      "name": "Meteor Gun: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "bouncer_obsidian_off",
+      "name": "Bouncer: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "megarocket_obsidian_off",
+      "name": "Megarocket Cannon: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "plasma_obsidian_off",
+      "name": "Plasma Coil: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "tetrabomb_obsidian_off",
+      "name": "Tetrabomb Gun: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "tankbot_obsidian_off",
+      "name": "Tankbot Glove: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "tesla_obsidian_off",
+      "name": "Tesla Barrier: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "teslaclaw_obsidian_off",
+      "name": "Tesla Claw: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "bombglove_obsidian_off",
+      "name": "Bomb Glove: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "walloper_obsidian_off",
+      "name": "Walloper: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "visibomb_obsidian_off",
+      "name": "Visibomb Gun: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "decoy_obsidian_off",
+      "name": "Decoy Glove: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "ryno_obsidian_off",
+      "name": "RYNO II: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "zodiac_obsidian_off",
+      "name": "Zodiac: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "clankshocker_obsidian_off",
+      "name": "Clank Shocker: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    },
+    {
+      "key": "sheepinator_obsidian_off",
+      "name": "Black Sheepinator: Toggle Carbonox Look Off",
+      "section": "Carbonox Visuals",
+      "type": "bool",
+      "default": false,
+      "description": ""
+    }
+  ],
+  "save_data": {
+    "file": "tiers.txt",
+    "records": "clock-hex",
+    "size": 176,
+    "title": "Slim's Endgame",
+    "fields": [
+      {
+        "key": "tier_30",
+        "name": "Heavy Lancer",
+        "offset": 0,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 30,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_42",
+        "name": "Mini-Nuke",
+        "offset": 1,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 42,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_22",
+        "name": "Multi-Star",
+        "offset": 2,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 22,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_24",
+        "name": "HK22 Gun",
+        "offset": 3,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 24,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_23",
+        "name": "Vaporizer",
+        "offset": 4,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 23,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_41",
+        "name": "Megaturret Glove",
+        "offset": 5,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 41,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_26",
+        "name": "Blitz Cannon",
+        "offset": 6,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 26,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_31",
+        "name": "Kilonoid",
+        "offset": 7,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 31,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_29",
+        "name": "Meteor Gun",
+        "offset": 8,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 29,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_37",
+        "name": "Heavy Bouncer",
+        "offset": 9,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 37,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_27",
+        "name": "Megarocket Cannon",
+        "offset": 10,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 27,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_28",
+        "name": "Plasma Storm",
+        "offset": 11,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 28,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_25",
+        "name": "Tetrabomb Gun",
+        "offset": 12,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 25,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_32",
+        "name": "Tankbot Glove",
+        "offset": 13,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 32,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_45",
+        "name": "Tesla Barrier",
+        "offset": 14,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 45,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_18",
+        "name": "Tesla Claw",
+        "offset": 15,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 18,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_12",
+        "name": "Bomb Glove",
+        "offset": 16,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 12,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_53",
+        "name": "Walloper",
+        "offset": 17,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 53,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_14",
+        "name": "Visibomb",
+        "offset": 18,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 14,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_17",
+        "name": "Decoy Glove",
+        "offset": 19,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 17,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_44",
+        "name": "RYNO II",
+        "offset": 20,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 44,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_43",
+        "name": "Zodiac",
+        "offset": 21,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 43,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_9",
+        "name": "Clank Shocker",
+        "offset": 22,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 9,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "tier_16",
+        "name": "Black Sheepinator",
+        "offset": 23,
+        "max": 15,
+        "choices": [
+          "None",
+          "Hyper",
+          "Seraph",
+          "Quantum",
+          "Experimental",
+          "Carbonox",
+          "Carbonox II",
+          "Carbonox III",
+          "Carbonox IV",
+          "Carbonox V",
+          "Carbonox VI",
+          "Carbonox VII",
+          "Carbonox VIII",
+          "Carbonox IX",
+          "Carbonox X",
+          "Singularity"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 16,
+          "as": "version"
+        },
+        "requires": {
+          "version": "last"
+        }
+      },
+      {
+        "key": "platinum_30",
+        "name": "Platinum Heavy Lancer",
+        "offset": 128,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 30,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_42",
+        "name": "Platinum Mini-Nuke",
+        "offset": 129,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 42,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_22",
+        "name": "Platinum Multi-Star",
+        "offset": 130,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 22,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_24",
+        "name": "Platinum HK22 Gun",
+        "offset": 131,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 24,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_23",
+        "name": "Platinum Vaporizer",
+        "offset": 132,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 23,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_41",
+        "name": "Platinum Megaturret Glove",
+        "offset": 133,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 41,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_26",
+        "name": "Platinum Blitz Cannon",
+        "offset": 134,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 26,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_31",
+        "name": "Platinum Kilonoid",
+        "offset": 135,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 31,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_29",
+        "name": "Platinum Meteor Gun",
+        "offset": 136,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 29,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_37",
+        "name": "Platinum Heavy Bouncer",
+        "offset": 137,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 37,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_27",
+        "name": "Platinum Megarocket Cannon",
+        "offset": 138,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 27,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_28",
+        "name": "Platinum Plasma Storm",
+        "offset": 139,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 28,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_25",
+        "name": "Platinum Tetrabomb Gun",
+        "offset": 140,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 25,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_32",
+        "name": "Platinum Tankbot Glove",
+        "offset": 141,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 32,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_45",
+        "name": "Platinum Tesla Barrier",
+        "offset": 142,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 45,
+          "as": "row"
+        }
+      },
+      {
+        "key": "gold_18",
+        "name": "Gold Tesla Claw",
+        "offset": 143,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Gold"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 18,
+          "as": "row"
+        }
+      },
+      {
+        "key": "gold_12",
+        "name": "Gold Bomb Glove",
+        "offset": 144,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Gold"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 12,
+          "as": "row"
+        }
+      },
+      {
+        "key": "gold_53",
+        "name": "Gold Walloper",
+        "offset": 145,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Gold"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 53,
+          "as": "row"
+        }
+      },
+      {
+        "key": "gold_14",
+        "name": "Gold Visibomb",
+        "offset": 146,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Gold"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 14,
+          "as": "row"
+        }
+      },
+      {
+        "key": "gold_17",
+        "name": "Gold Decoy Glove",
+        "offset": 147,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Gold"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 17,
+          "as": "row"
+        }
+      },
+      {
+        "key": "platinum_16",
+        "name": "Platinum Black Sheepinator",
+        "offset": 151,
+        "max": 1,
+        "choices": [
+          "Off",
+          "Platinum"
+        ],
+        "attach": {
+          "to": "item",
+          "id": 16,
+          "as": "row"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,396 @@
+/* Slim's Endgame: Bronze Bolts (included by slims_endgame.c after endgame.h).
+ *
+ * The user's rule (13 Dec): in Hardcore from Challenge Mode 1, in Casual from Challenge Mode 2, each
+ * bolt coin one of the listed enemies drops is Bronze at 50% (100% for the Arctic Leviathan, the
+ * Desert Dune Monster, Notak's Thug Ships and the Megacorp Hover Tanks). A Bronze coin is drawn
+ * bronze, flies to Ratchet 20% slower, plays the bolt sound 25% lower, and pays its value times
+ * (Ratchet's bolt multiplier + 3) in all. Setting `bronze_bolts`.
+ *
+ * How (SDK's own recipe for a mod's coin, rac2.h): around Moby_RecordDeath of a listed enemy the
+ * coins Bolt_SpawnPickup makes are marked; Bolt_Collect adds the rest with openrac_api.bolts. The
+ * coin's pull step (its vars +0x64, raised by the game toward 0.533 a frame, UpdateBoltPickupMoby)
+ * is held at 80% each tick. The sound: the coin plays entry 0 of its class's sound list right after
+ * Bolt_Collect (PlayMobySound(0, 32, coin)), whose pitch bend is picked from that entry's min/max
+ * (+0x10/+0x14, AllocateSoundVoice); for a Bronze coin they are lowered by 637 (-4.98 semitones,
+ * x0.75: the game's underwater bend -0x5F4 is an octave at 128 a semitone) and put back after. */
+
+/* 0.0.47: 25% (was 50%, the Thug Ship 100%); the Dune Monster, the Hover Tanks and the Leviathan 100% (the user, 14 Dec) */
+/* 0.0.48 (the user, 14 Dec): Oozla, Maktar and Barlow dropped; Boldan/Aranos 15, Snivelak 75, Smolg/Damosel 40 */
+static const struct { int8_t level; int16_t cls; int8_t percent; } BRONZE_OF[] = {
+    {3, 4092, 25},              /* Endako: Megacorp Rivet Bot */
+    {6, 3015, 25},              /* Notak: Thug Ship */
+    {8, 4098, 100},             /* Tabora: Desert Dune Monster */
+    {9, 3260, 100},             /* Dobbo: Megacorp Hover Tank */
+    {11, 3335, 25},             /* Joba: Jobian Saur-Beast */
+    {12, 3007, 25},             /* Todano: Megacorp Robot Guard */
+    {13, 3748, 15},             /* Boldan: the bigger Thug (picked at random of 3747/3748; to confirm) */
+    {14, 4396, 15},             /* Aranos Prison: the flame bot (to confirm) */
+    {16, 3771, 75}, {16, 3893, 75}, /* Snivelak: the tank and the hovercraft */
+    {17, 3007, 40},             /* Smolg: Megacorp Robot Guard */
+    {18, 3850, 40},             /* Damosel: Extermibot (its legs give the bolts) */
+    {19, 3927, 100},            /* Grelbin: Arctic Leviathan */
+    {20, 3260, 100},            /* Yeedil: Megacorp Hover Tank */
+};
+/* 0.0.53 (the user, 15 Dec): from Challenge Mode 2 on, Bronze Bolts come from the three sources 0.0.48
+ * took off the list (at their 0.0.47 rate, 25%), and the list above gives Cobalt Bolts instead. */
+static const struct { int8_t level; int16_t cls; int8_t percent; } BRONZE_LATE[] = {
+    {1, 2466, 25},              /* Oozla: Mutant Swamp Beast */
+    {2, 2501, 25},              /* Maktar: the Thug the dropship brings */
+    {4, 2234, 25},              /* Barlow: the Saur-Beast's kin */
+};
+/* 0.0.54 (the user, 15 Dec): Cobalt only, from Challenge Mode 2: Yeedil's Megacorp Troopers at 15% (the legs,
+ * class 3343, are the placed moby: 110 on Yeedil; the torso 3342 is their part). */
+#define COBALT_EXTRA_LEVEL 20
+#define COBALT_EXTRA_CLASS 3343
+#define COBALT_EXTRA_PERCENT 15
+/* Cobalt Bolts (0.0.53, the user): Bronze Bolts' rules, model, glow and sounds, in HTML #354855, pulled in
+ * at half a Bronze Bolt's speed (a quarter of the game's), worth 2,000 x (multiplier + 5) in Casual and
+ * 2,000 x the multiplier in Hardcore; from Challenge Mode 2 on, from the list above. */
+/* 0.0.64 (the user, 17 Dec: far too dark, gold still showing): drawn PLATINUM (its texture desaturated and brightened,
+ * a stronger shine) times a lighter cobalt, on the coin's model without its chrome (the gold came from the coin's
+ * own "_metal" chrome mesh, which the paint never reached); 0.0.53-0.0.63: PAINT 0x354855 over the chrome model */
+#define COBALT_RGB 0x5B8EDCu
+#define COBALT_HALO 0x2A4C6Eu  /* 0xBBGGRR taken away: more red and green than blue, leaving the ground blue-grey */
+#define COBALT_GLOW 0x6FA0E6u  /* the glow's hue, 0xRRGGBB: cobalt, lighter (0.0.53-0.0.63 0x5A7EA8) */
+#define COBALT_PULL 0.13333333f
+#define COBALT_VALUE 2000
+#define BRONZE_RGB 0xBE5F48u /* 0.0.42: a few shades lighter again (the user, 14 Dec: still hard to tell from the
+                             * other bolts); 0.0.41 0xA8503C, after his edited Gold Bolt picture; 0.0.39-0.0.40
+                             * 0xB4643C, 0.0.38 0xA0522D, 0.0.36-0.0.37 0x4B3D31 */
+/* 0.0.45: the coin's glow puff (type 0x3B) darkens instead of adding light (the user, 14 Dec: on sand any
+ * added light reads white; a darker shade wanted). OpenRAC draws a particle with its byte 3 as the GS
+ * ALPHA register's low byte (world.cpp: "byte 3 is the blend"; the renderer takes any of the chip's
+ * blends, subtraction too: direct.cpp blend_equation). The game's 0x48 is Cs x As + Cd (added light);
+ * 0x42 is Cd - Cs x As: the same soft shape, taken away from what is behind it instead. Taking away
+ * more green and blue than red leaves the sand a dark red-brown where the glow was (sand ~(225, 210,
+ * 160) to ~(150, 80, 50) at the middle with the game's alpha 0x60), and a dark ground darker still.
+ * Not see-through blending (Cs - Cd) x As + Cd: that would draw the sprite's whole square if its
+ * texture is opaque where it is black. */
+#define BLEND_DARKEN 0x42u
+#define BRONZE_HALO 0x4A5732u /* 0xBBGGRR taken away, the chip's units (0x80 = 1): R 0x32 G 0x57 B 0x4A */
+#define BRONZE_GLOW 0xFF5A32u /* 0.0.43: the glow's hue, stronger red-brown (the user: at a distance it read white or
+                              * gold, its colour faint); 0.0.41-0.0.42 0xE6695A */
+#define BRONZE_GLOW_LIGHT 115u /* its light: 115% of the game's own glow's luminance (0.0.41-0.0.42: 80%) */
+#define BRONZE_PULL 0.26666667f /* half the game's pull (0.5333 a frame, UpdateBoltPickupMoby) */
+#define BRONZE_MAX 128 /* 0.0.64: 64 before the CM4 drops on every bolt source */
+#define BRONZE_VALUE 1300 /* 0.0.53 (the user, 15 Dec): 1,300 x (multiplier + 3) in Casual, 1,300 x the multiplier in Hardcore; 2,000 x (multiplier + 3) before */
+#define COIN_FIRST 0x0D      /* OPENRAC_RAC2_BOLT_CLASS: 1, 5, 20, 50, 100, 500, 1000 */
+static const int COIN_VALUE[7] = {1, 5, 20, 50, 100, 500, 1000};
+
+static uint32_t g_bronze[BRONZE_MAX];
+static uint8_t g_bkind[BRONZE_MAX]; /* 1 Bronze, 2 Cobalt */
+#define KIND_RGB(k) ((k) == 2 ? COBALT_RGB : BRONZE_RGB)
+#define KIND_MAT(k) ((k) == 2 ? 2u /* PLATINUM */ : 5u /* PAINT, no rim */)
+static int cobalt_model(void);
+static openrac_rac2_Bolt_SpawnPickup g_coin_original;
+static openrac_rac2_Bolt_Collect g_collect_original;
+
+static int is_coin(uint32_t m) {
+    int c;
+    return in_ram(m) && (c = rd16(m + 0xAA)) >= COIN_FIRST && c < COIN_FIRST + 7;
+}
+/* 0.0.53 (the user, 15 Dec): both difficulties from Challenge Mode 1. CM1: Bronze from BRONZE_OF. CM2 on:
+ * Bronze from BRONZE_LATE, Cobalt from BRONZE_OF. The debug settings: Bronze Bolts Everywhere plays CM1's
+ * rule on any run, Cobalt Bolts Everywhere CM2's (both: CM2's). */
+static int g_coin_kind;
+static int list_percent(int late, uint32_t moby) {
+    int k, c = rd16(moby + 0xAA), n = late ? (int)(sizeof BRONZE_LATE / sizeof BRONZE_LATE[0]) : (int)(sizeof BRONZE_OF / sizeof BRONZE_OF[0]);
+    for (k = 0; k < n; k++) {
+        int lv = late ? BRONZE_LATE[k].level : BRONZE_OF[k].level, cl = late ? BRONZE_LATE[k].cls : BRONZE_OF[k].cls;
+        if (cl == c && lv == g_level) return late ? BRONZE_LATE[k].percent : BRONZE_OF[k].percent;
+    }
+    return 0;
+}
+static int bronze_percent(uint32_t moby) { /* sets g_coin_kind (1 Bronze, 2 Cobalt) for the percent it gives */
+    int run = cycle(), p;
+    g_coin_kind = 0;
+    if (!in_ram(moby)) return 0;
+    if (!g_bronze_on) return 0;
+    if (run < 1) return 0;
+    if (run == 1) return (p = list_percent(0, moby)) ? (g_coin_kind = 1, p) : 0;
+    if (run >= 4) { /* 0.0.64: the Cobalt sources drop only Cobalt; every other source is coin_spawn's (BLANKET) */
+        if (g_cobalt_on && (list_percent(0, moby) ||
+            (g_level == COBALT_EXTRA_LEVEL && rd16(moby + 0xAA) == COBALT_EXTRA_CLASS)))
+            return g_coin_kind = 2, 100;
+        return 0;
+    }
+    if ((p = list_percent(1, moby))) return g_coin_kind = 1, p;
+    if (g_cobalt_on && (p = list_percent(0, moby))) return g_coin_kind = 2, p;
+    if (g_cobalt_on && g_level == COBALT_EXTRA_LEVEL && rd16(moby + 0xAA) == COBALT_EXTRA_CLASS) return g_coin_kind = 2, COBALT_EXTRA_PERCENT;
+    return 0;
+}
+static int bronze_find(uint32_t m) {
+    int k;
+    for (k = 0; k < BRONZE_MAX; k++) if (g_bronze[k] == m) return k;
+    return -1;
+}
+static int bronze_slot(uint32_t m) { return (int)((m - moby_base()) >> 8); }
+static void bronze_look(uint32_t m, int on, int kind) {
+    /* the body: the coin's model with the bronze texture; the paint (1.34) gives its glow the bronze
+     * colour at the game's own glow's brightness (TINT where the port has no paint) */
+    if (g_material && g_material(g_mod, m, on ? KIND_MAT(kind) : MATERIAL_NONE, on ? KIND_RGB(kind) : 0) != 0 && on)
+        g_material(g_mod, m, 1u /* TINT */, KIND_RGB(kind));
+    if (g_api->api_minor >= 33 && g_api->size >= offsetof(openrac_api, moby_model_slot) + sizeof(void*) && g_api->moby_model_slot) {
+        openrac_moby_model mm;
+        /* the coins' class scales (OpenRAC's level manifests, every level): the 1000 coin's size on each */
+        static const float SCALE[7] = {0.009893163f, 0.011514141f, 0.011514141f, 0.017172327f, 0.016090142f, 0.020720491f, 0.016763289f};
+        int j, model = on ? (kind == 2 ? cobalt_model() : bronze_model()) : -1, c = rd16(m + 0xAA) - COIN_FIRST;
+        float r = c >= 0 && c < 7 ? SCALE[6] / SCALE[c] : 1.0f;
+        if (on && model < 0) return;
+        for (j = 0; j < (int)sizeof mm; j++) ((uint8_t*)&mm)[j] = 0;
+        mm.size = sizeof mm, mm.model = model;
+        mm.matrix[0] = mm.matrix[5] = mm.matrix[10] = r, mm.matrix[15] = 1.0f;
+        g_api->moby_model_slot(g_mod, bronze_slot(m), &mm);
+    }
+}
+static void bronze_drop(int k) {
+    if (in_ram(g_bronze[k])) bronze_look(g_bronze[k], 0, 0);
+    g_bronze[k] = 0, g_bkind[k] = 0;
+}
+/* 0.0.64 (the user, 17 Dec): from Challenge Mode 4 every other bolt source (enemies, crates and the rest) drops
+ * Bronze at 25% a coin; from Challenge Mode 5 Cobalt too, 25% more (one roll: under 25 Cobalt, 25 to 49 Bronze). The
+ * Cobalt sources (bronze_percent) are left out: theirs are all Cobalt. 0 for a plain coin. */
+static int blanket_kind(void) {
+    int run = cycle(), r;
+    if (run < 4) return 0;
+    g_rand = g_rand * 1664525u + 1013904223u + (uint32_t)g_now;
+    r = (int)((g_rand >> 16) % 100u);
+    if (run >= 5 && g_cobalt_on && r < 25) return 2;
+    if (g_bronze_on && r >= 25 && r < 50) return 1;
+    return 0;
+}
+static uint32_t coin_spawn(uint32_t source, uint32_t position, uint32_t velocity, uint32_t flags,
+                           int32_t value, int32_t counted) {
+    uint32_t m = g_coin_original(source, position, velocity, flags, value, counted);
+    int k, kind = 0;
+    if (!m) return m;
+    if ((k = bronze_find(m)) >= 0) bronze_drop(k); /* a new coin where an old one was */
+    if (!is_coin(m)) return m;
+    if (g_bronze_percent) kind = chance(g_bronze_percent) ? (g_coin_kind ? g_coin_kind : 1) : 0;
+    else kind = blanket_kind();
+    if (kind && (k = bronze_find(0)) >= 0) {
+        g_bronze[k] = m, g_bkind[k] = (uint8_t)kind;
+        bronze_look(m, 1, g_bkind[k]);
+    }
+    return m;
+}
+/* A Bronze Bolt's own pickup sound (assets/bronze_chime.wav). The game's own for the coin (its class's
+ * sound 0, PlayMobySound(0, 32, coin) right after the collect) is refused for that one play: its
+ * definition's loop byte (+0x18) set, which a one-shot play must match (AllocateSoundVoice), and put
+ * back the next tick. Without the file the game's sound plays. */
+static uint32_t g_pitch_def;
+static uint8_t g_pitch_loop;
+static int g_chime = -2, g_chimes[3], g_chime_n;
+static void pitch_back(void) {
+    if (g_pitch_def) wr8(g_pitch_def + 0x18, g_pitch_loop);
+    g_pitch_def = 0;
+}
+/* The Bronze Bolts' own pickup sounds: one of three at random a pickup, as the game picks one of its
+ * own three for a bolt (assets/bronze_chime.wav, bronze_chime2.wav, bronze_chime3.wav). */
+static int chime(void) {
+    static const char* const F[3] = {"assets/bronze_chime.wav", "assets/bronze_chime2.wav", "assets/bronze_chime3.wav"};
+    int k;
+    if (g_chime == -2) {
+        g_chime = -1, g_chime_n = 0;
+        for (k = 0; k < 3; k++) {
+            int id = g_api->api_minor >= 12 && g_api->sound_load ? g_api->sound_load(g_mod, F[k]) : -1;
+            if (id >= 0) g_chimes[g_chime_n++] = id;
+        }
+        if (!g_chime_n) log_("Bronze Bolts: no sounds in assets, the game's own sound plays", 0);
+    }
+    if (!g_chime_n) return -1;
+    g_rand = g_rand * 1664525u + 1013904223u + (uint32_t)g_now;
+    g_chime = g_chimes[(g_rand >> 16) % (uint32_t)g_chime_n];
+    return g_chime;
+}
+static void coin_collect(uint32_t m) {
+    int k = bronze_find(m);
+    pitch_back();
+    if (k >= 0 && is_coin(m)) {
+        uint32_t cls = rd32(m + 0x24), def = in_ram(cls) ? rd32(cls + 40) : 0;
+        int value = COIN_VALUE[rd16(m + 0xAA) - COIN_FIRST], mult = rd8(R(D->progress) + 0x3Au);
+        if (mult < 1) mult = 1;
+        g_collect_original(m);
+        { /* the game paid the coin's own value; Casual: base x (multiplier + 3 / + 5), Hardcore: base x multiplier */
+            int cob = g_bkind[k] == 2, base = cob ? COBALT_VALUE : BRONZE_VALUE;
+            g_api->bolts(base * (g_mode == 2 ? mult : mult + (cob ? 5 : 3)) - value);
+        }
+        if (chime() >= 0 && in_ram(def) && rd8(cls + 13) > 0) {
+            g_pitch_def = def, g_pitch_loop = rd8(def + 0x18), wr8(def + 0x18, 1);
+            g_api->sound_play(g_mod, g_chime, 1.0f, 1.0f, 0);
+        }
+        bronze_drop(k);
+        return;
+    }
+    if (k >= 0) bronze_drop(k);
+    g_collect_original(m);
+}
+/* 0.0.37: the coin's glow in its own colour (the user: it kept the bolts' own). The coin's update
+ * (UpdateBoltPickupMoby) spawns its glow each tick (part_spawn_trail_puff: a fading puff at the coin's
+ * position, every other tick a spark within 0.05 of it), colours from the game's globals shared by every
+ * coin. Run from the hero's update (after the mobys' updates, before the picture): each particle (the
+ * pool, 0x40 a record, byte 1 bit 7 a free one: OpenRAC's render.c) within 0.06 of a Bronze coin gets
+ * the bronze hue at its own brightness (its colour word +4, 0xAABBGGRR), once (a mark in byte 1 bit 6
+ * would be the game's, so the colour itself says it: already bronze, left). */
+static const uint32_t PART_POOL[3] = {0x1B1D90u, 0x1B1D10u, 0x1B1D90u}; /* the pool's pointer, +8 the highest slot */
+static int g_bronze_near[8], g_bronze_near_n;
+static uint32_t g_bronze_was[64];
+/* g_puff_gate_ok (slims_endgame.c): the moby gate is ours: the puff's size is doubled as it is made */
+static int g_bronze_glowed, g_bronze_kinds[8], g_bronze_kinds_n, g_bronze_glow_said = -2, g_bronze_glow_ticks;
+static void bronze_glow_log(void) { /* once a level, 2 s after the first Bronze coin: what the glow recolour found */
+    char b[200];
+    int m, j;
+    if (g_bronze_glow_said == g_level || ++g_bronze_glow_ticks < 120) return;
+    g_bronze_glow_said = g_level, g_bronze_glow_ticks = 0;
+    m = sappend(b, 0, sizeof b, "Bronze glow: ");
+    put_int(b, &m, g_bronze_glowed), m = sappend(b, m, sizeof b, " particles recoloured near the coins, types");
+    for (j = 0; j < g_bronze_kinds_n; j++) b[m++] = ' ', put_hex(b, &m, (uint32_t)g_bronze_kinds[j]);
+    m = sappend(b, m, sizeof b, " (colours first seen");
+    for (j = 0; j < g_bronze_kinds_n; j++) b[m++] = ' ', put_hex(b, &m, g_bronze_was[g_bronze_kinds[j] & 0x3F]);
+    m = sappend(b, m, sizeof b, "); within a unit, left:");
+    for (j = 0; j < g_bronze_near_n; j++) b[m++] = ' ', put_hex(b, &m, (uint32_t)g_bronze_near[j]);
+    b[m] = 0, log_(b, 0);
+    g_bronze_glowed = 0, g_bronze_kinds_n = 0, g_bronze_near_n = 0;
+}
+static void bronze_glow(void) {
+    uint32_t pool, at = R(PART_POOL[D - DISCS]);
+    int highest, i, k, n = 0;
+    float pos[BRONZE_MAX][3];
+    int kind[BRONZE_MAX];
+    for (k = 0; k < BRONZE_MAX; k++)
+        if (g_bronze[k] && is_coin(g_bronze[k]))
+            pos[n][0] = rdf(g_bronze[k] + 0x10), pos[n][1] = rdf(g_bronze[k] + 0x14), pos[n][2] = rdf(g_bronze[k] + 0x18), kind[n++] = g_bkind[k];
+    if (!n || !in_ram(at) || !in_ram(pool = rd32(at))) return;
+    bronze_glow_log();
+    highest = (int32_t)rd32(at + 8);
+    for (i = 0; i <= highest && i < 2048; i++) {
+        uint32_t r = pool + 0x40u * (uint32_t)i, c, nr, ng, nb;
+        float x, y, z;
+        if (rd8(r + 1) & 0x80) continue;
+        x = rdf(r + 0x10), y = rdf(r + 0x14), z = rdf(r + 0x18);
+        for (k = 0; k < n; k++) {
+            float dx = x - pos[k][0], dy = y - pos[k][1], dz = z - pos[k][2], d = dx * dx + dy * dy + dz * dz;
+            if (d <= 0.0036f) break;
+            if (d <= 1.0f && g_bronze_near_n < 8) { /* within a unit, not recoloured: for the log */
+                int t = rd8(r), j;
+                for (j = 0; j < g_bronze_near_n && g_bronze_near[j] != t; j++) {}
+                if (j == g_bronze_near_n) g_bronze_near[g_bronze_near_n++] = t;
+            }
+        }
+        if (k == n) continue;
+        c = rd32(r + 4);
+        {
+            uint32_t halo = kind[k] == 2 ? COBALT_HALO : BRONZE_HALO, glow = kind[k] == 2 ? COBALT_GLOW : BRONZE_GLOW;
+        if (rd8(r) == 0x3B) { /* the glow puff: darkening, the halo's colour (its alpha the game's) */
+            if (g_bronze_was[0x3B] == 0) g_bronze_was[0x3B] = (c & 0xFFFFFF00u) | rd8(r + 3) | 1u << 31; /* its blend byte, for the log */
+            if (rd8(r + 3) == BLEND_DARKEN && (c & 0xFFFFFFu) == halo) continue;
+            if (rd8(r + 3) != BLEND_DARKEN && !g_puff_gate_ok) wrf(r + 0xC, rdf(r + 0xC) * 2.0f); /* twice the size, once */
+            wr8(r + 3, BLEND_DARKEN), wr32(r + 4, (c & 0xFF000000u) | halo);
+            g_bronze_glowed++;
+            if (g_bronze_kinds_n < 8) {
+                int j;
+                for (j = 0; j < g_bronze_kinds_n && g_bronze_kinds[j] != 0x3B; j++) {}
+                if (j == g_bronze_kinds_n) g_bronze_kinds[g_bronze_kinds_n++] = 0x3B;
+            }
+            continue;
+        }
+        { /* 0.0.40: the glow's light kept, not its brightest channel (the user: the glow could hardly be seen,
+           * a dull brown added to the picture is little light). The bolts' own colour, lighter, scaled to
+           * the game's glow's luminance (0.30 R + 0.59 G + 0.11 B), each channel at most 0xFF. */
+            uint32_t cr = c & 0xFF, cg = (c >> 8) & 0xFF, cb = (c >> 16) & 0xFF;
+            uint32_t lum = 30u * cr + 59u * cg + 11u * cb, hl;
+            nr = (glow >> 16) & 0xFF, ng = (glow >> 8) & 0xFF, nb = glow & 0xFF;
+            if (g_bronze_was[rd8(r) & 0x3F] == 0) g_bronze_was[rd8(r) & 0x3F] = c | 1u; /* the first seen, for the log */
+            hl = 30u * nr + 59u * ng + 11u * nb;
+            { /* already ours (the glow's hue): left, so 80% isn't taken again each tick */
+                int32_t e1 = (int32_t)(cg * nr) - (int32_t)(cr * ng), e2 = (int32_t)(cb * nr) - (int32_t)(cr * nb);
+                int32_t tol = (int32_t)(cr * nr / 12u) + 2 * (int32_t)nr;
+                if (cr && e1 <= tol && e1 >= -tol && e2 <= tol && e2 >= -tol) continue;
+            }
+            lum = lum * BRONZE_GLOW_LIGHT / 100u;
+            nr = nr * lum / hl, ng = ng * lum / hl, nb = nb * lum / hl;
+            { /* the hue kept at the top: the largest channel at most 0xFF */
+                uint32_t mx2 = nr > ng ? (nr > nb ? nr : nb) : (ng > nb ? ng : nb);
+                if (mx2 > 0xFF) nr = nr * 0xFF / mx2, ng = ng * 0xFF / mx2, nb = nb * 0xFF / mx2;
+            }
+        }
+        if ((c & 0xFFFFFFu) != (nb << 16 | ng << 8 | nr)) g_bronze_glowed++;
+        if (g_bronze_kinds_n < 8) { /* what was found near the coins, for the log */
+            int t = rd8(r), j;
+            for (j = 0; j < g_bronze_kinds_n && g_bronze_kinds[j] != t; j++) {}
+            if (j == g_bronze_kinds_n) g_bronze_kinds[g_bronze_kinds_n++] = t;
+        }
+        wr32(r + 4, (c & 0xFF000000u) | nb << 16 | ng << 8 | nr);
+        /* 0.0.42: the glow twice as wide (the user). The puff (type 0x3B, part_spawn_fading) keeps its size in
+         * its +0xC float (size x 210000; its +0xA is its 2-tick timer); done here, once: a puff already in the
+         * glow's hue is passed by above. */
+        }
+    }
+}
+/* 0.0.44: the glow made bronze as the coin makes it (the user: "perhaps the original bolt glow is still
+ * there too?"). It was: the coin's puff lives two ticks and the coins are updated after the hero's
+ * update, so each puff was drawn once in the bolts' gold before bronze_glow above caught it. Now the
+ * game's gate around each moby's update (on_moby_update, 1.9): before a Bronze coin's update the two
+ * globals its puff takes (part_spawn_trail_puff: g_trail_puff_effect_id the colour, g_trail_puff_lifetime
+ * really its size) are the glow's colour and twice the size; after it, the game's again. Every other coin
+ * keeps the game's. bronze_glow stays for any puff made outside the gate (its hue check leaves these). */
+static const uint32_t PUFF_COLOUR[3] = {0x1AE900u, 0x1AE8B8u, 0x1AE970u}; /* RAC2_ADDR of D_001AE900 */
+static const uint32_t PUFF_SIZE[3] = {0x1AE8F0u, 0x1AE8A8u, 0x1AE960u};   /* D_001AE8F0, 0x10 before it */
+static uint32_t g_puff_c_at, g_puff_s_at, g_puff_c, g_puff_s;
+static int g_puff_swapped, g_puff_gated, g_puff_said = -2;
+static int bronze_gate(void* user, int slot, int phase) {
+    uint32_t m;
+    (void)user;
+    if (phase == OPENRAC_MOBY_AFTER && g_glow_swapped) glow_set(0), g_glow_swapped = 0; /* 0.0.102 */
+    else if (phase != OPENRAC_MOBY_AFTER && g_glow_w_level == g_level && gold_bolt_slot(slot)) glow_set(1), g_glow_swapped = 1;
+    if (phase == OPENRAC_MOBY_AFTER) {
+        if (g_puff_swapped) wr32(g_puff_c_at, g_puff_c), wr32(g_puff_s_at, g_puff_s), g_puff_swapped = 0;
+        return 0;
+    }
+    m = moby_base() + 0x100u * (uint32_t)slot;
+    if (!is_coin(m) || bronze_find(m) < 0) return 0; /* the class first: most mobys are no coin */
+    if (!g_puff_c_at) {
+        g_puff_c_at = R(PUFF_COLOUR[D - DISCS]), g_puff_s_at = R(PUFF_SIZE[D - DISCS]);
+        if (!in_ram(g_puff_c_at) || !in_ram(g_puff_s_at)) { g_puff_c_at = 0; return 0; }
+    }
+    g_puff_c = rd32(g_puff_c_at), g_puff_s = rd32(g_puff_s_at);
+    /* black: the puff adds no light the one picture it is drawn before bronze_glow makes it darken */
+    wr32(g_puff_c_at, g_puff_c & 0xFF000000u), wrf(g_puff_s_at, rdf(g_puff_s_at) * 2.0f);
+    g_puff_swapped = 1, g_puff_gated++;
+    if (g_puff_said != g_level) {
+        char b[120];
+        int n = sappend(b, 0, sizeof b, "Bronze glow: made bronze as the coin makes it (the game's colour ");
+        put_hex(b, &n, g_puff_c), n = sappend(b, n, sizeof b, ")");
+        b[n] = 0, log_(b, 0), g_puff_said = g_level;
+    }
+    return 0;
+}
+
+static void bronze_level(void);
+static void bronze_tick(void) {
+    static int level = -3;
+    int k;
+    if (level != g_level) level = g_level, bronze_level();
+    pitch_back(); /* only the collect right before it plays lower */
+    for (k = 0; k < BRONZE_MAX; k++) {
+        uint32_t m = g_bronze[k], v;
+        if (!m) continue;
+        if (!is_coin(m)) { g_bronze[k] = 0; continue; } /* gone: its slot is something else now */
+        /* 0.0.39: the look again every tick (the user: they went back to a normal bolt after about 10 s on
+         * the ground). OpenRAC drops a moby's material once a frame's list of live mobys leaves it out
+         * (mod_play.cpp moby_materials: "listed before and not now: the game removed it"), which a coin
+         * lying still can be; the slot's model is kept while the slot holds it, set again each second. */
+        if (g_material && g_material(g_mod, m, KIND_MAT(g_bkind[k]), KIND_RGB(g_bkind[k])) != 0) g_material(g_mod, m, 1u, KIND_RGB(g_bkind[k]));
+        if (!(g_now % 30)) bronze_look(m, 1, g_bkind[k]);
+        v = rd32(m + 0x68);
+        { /* Bronze 50% of the pull, Cobalt 25% */
+            float cap = g_bkind[k] == 2 ? COBALT_PULL : BRONZE_PULL;
+            if (in_ram(v) && rdf(v + 0x64) > cap) wrf(v + 0x64, cap);
+        }
+    }
+}
+static void bronze_level(void) { /* a new level: its coins are new */
+    int k;
+    for (k = 0; k < BRONZE_MAX; k++) g_bronze[k] = 0, g_bkind[k] = 0;
+    g_pitch_def = 0; /* the old level's definitions are gone with it */
+}
