@@ -3,6 +3,12 @@
 A fully featured replacement for NG++ and Platinum Weapons including Gold Weapons, Hardcore Mode,
 Deathless Mode, Nanotech up to 400 max, Carbonox tiered weapon system, Bronze and Cobalt bolts, and more.
 
+- NOT COMPATIBLE WITH KEROS' NEW GAME PLUS PLUS
+
+- NOT COMPATIBLE WITH MY OWN PLATINUM WEAPONS MOD; THIS MOD INCLUDES ITS OWN UPDATED VERSION
+
+- COMPLETION REWARD WRENCHES REQUIRE MODEL SWAP FRAMEWORK 3.0.0 OR HIGHER TO FUNCTION
+
 - **Casual or Hardcore:** Starting a New Game or loading a save file that has never been used with Slim's Endgame
   gives you the choice between Casual and Hardcore Modes. Casual Mode does increase the difficulty of bosses
   from the start, and it increases in general difficulty from Challenge Mode 2 onwards forever, at a higher 
