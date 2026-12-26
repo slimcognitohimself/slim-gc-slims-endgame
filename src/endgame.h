@@ -196,6 +196,7 @@ static void xp_after(uint32_t moby, int item) {
     h = (int64_t)(int32_t)rd32(health_xp_at()) - g_hxp_was;
     for (i = 0; i < ITEM_COUNT; i++) any |= (w[i] = (int64_t)(int32_t)rd32(R(D->exp) + 4u * (uint32_t)i) - g_xp_was[i]) > 0;
     if (h <= 0 && !any) return;
+    rk_raise(w); /* 1.0.3: this run's kills, not the save's (runkills.h) */
     xp_shape(in_ram(moby) ? rd16(moby + 0xAA) : -2, &h, w, item);
     if (h > 0) wr32(health_xp_at(), (uint32_t)(g_hxp_was + (int32_t)h));
     for (i = 0; i < ITEM_COUNT; i++)

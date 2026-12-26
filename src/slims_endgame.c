@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.2"
+#define SE_VERSION "1.0.3"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -397,6 +397,9 @@ static void post_scaled(uint32_t victim, uint32_t request);
 static void hit_divide(uint32_t moby, uint32_t hit);
 static void xp_before(void);
 static void xp_after(uint32_t moby, int item);
+static void rk_before(uint32_t moby); /* runkills.h: weapon XP by this run's kills */
+static void rk_raise(int64_t* w);
+static void rk_after(uint32_t moby);
 static void endgame_pad(uint8_t* report, int size);
 static int g_prompt_on;
 static int refund_due(void);
@@ -3578,10 +3581,12 @@ static void record_death(uint32_t moby, int32_t flags, int32_t arg) {
         if (g_last[i][0] == moby) item = (int)g_last[i][1], src = g_last[i][3], g_last[i][0] = 0;
     p[0] = rdf(moby + 0x10); p[1] = rdf(moby + 0x14); p[2] = rdf(moby + 0x18);
     xp_before();
+    rk_before(moby);
     g_bronze_percent = bronze_percent(moby);
     g_death_original(moby, flags, arg);
     g_bronze_percent = 0;
     xp_after(moby, item);
+    rk_after(moby);
     if (!foe) return;
     kilonoid_clear(moby);
     if (item == 12 && fx(12) && xbomb_kind(src) < 0 && g_bomb_queue_n < XBOMBS) { /* a thrown Gold bomb's kill: one more bomb */
@@ -5103,6 +5108,7 @@ static void pvs_tick_(void) {
 #include "bronze.h"
 #include "maktar.h"
 #include "runstats.h"
+#include "runkills.h"
 #include "shocker.h"
 
 static void on_frame(void* user) {

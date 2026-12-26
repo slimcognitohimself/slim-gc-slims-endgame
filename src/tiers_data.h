@@ -37,5 +37,7 @@ static const tier_weapon TW[TIER_WEAPONS] = {
 };
 /* 0.0.64 (the user, 17 Dec): every Carbonox tier and Singularity one colour, from his Carbonox pictures (#5B5C52) */
 /* 0.0.75 (the user, 20 Dec): Experimental #134B2C, was #A1FBA7 */
-static const uint32_t TIER_RGB[TIERS] = {0x7B001Fu, 0xC9768Bu, 0x6E038Fu, 0x134B2Cu, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u,
+/* 1.0.3 (the user, 27 Dec): Hyper a Borderlands Legendary orange, #FF9600, was #7B001F;
+ * Experimental 10 shades darker (10 off each channel), #094122, was #134B2C */
+static const uint32_t TIER_RGB[TIERS] = {0xFF9600u, 0xC9768Bu, 0x6E038Fu, 0x094122u, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u,
                                          0x5B5C52u, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u, 0x5B5C52u}; /* RGB */

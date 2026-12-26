@@ -241,6 +241,7 @@ static uint8_t g_deathless, g_tags; /* 0.0.94: g_deathless 3, Hardcore from part
 #define TASKED (TREC + 27)
 static uint16_t g_asked_ver;
 static void rs_clock(int how, const uint8_t* clock, int zero);
+static void rk_clock(int how, const uint8_t* clock, int zero);
 static void rs_award(void);
 #define MK_MAX 4
 static uint8_t g_mk_wins[MK_MAX];
@@ -426,6 +427,7 @@ static void tiers_clock(int how, const uint8_t* clock, int zero) {
     int i, k;
     tiers_cap_reset(); /* 0.0.64: another save's (or the same one saved): its held XP taken afresh */
     rs_clock(how, clock, zero); /* 0.0.84: the playthrough's stats (runstats.h) */
+    rk_clock(how, clock, zero); /* 1.0.3: this run's kills (runkills.h) */
     tbook_read();
     if (how == 0) { tiers_pack(g_tcarry); tiers_unpack(0); }
     else if (how == 1) { i = tbook_find(clock); tiers_unpack(i >= 0 ? g_tbook[i] : 0); }
