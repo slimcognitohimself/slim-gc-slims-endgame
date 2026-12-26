@@ -111,7 +111,10 @@ static void hit_divide(uint32_t moby, uint32_t hit) {
     }
     if (g_div_at[k] == hit && g_div_left[k] == d) return; /* this hit, read again */
     mult = space_scale(moby, hit);
-    if ((div = hit_divisor(moby)) == 1.0f && mult == 1.0f) return;
+    /* 1.0.1 (testers: Tabora's and Grelbin's crystals took 5-6 RYNO hits in CM3 Hardcore; the user: never meant):
+     * the difficulty's division is for enemies and bosses only, not crystals, crates or other breakables */
+    div = enemy(moby) || is_boss(moby) || maktar_boss(moby) || space_level() ? hit_divisor(moby) : 1.0f;
+    if (div == 1.0f && mult == 1.0f) return;
     wrf(hit + 0x2C, d * mult / div);
     g_div_at[k] = hit, g_div_left[k] = rdf(hit + 0x2C);
 }

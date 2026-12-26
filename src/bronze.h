@@ -244,11 +244,11 @@ static void bronze_glow_log(void) { /* once a level, 2 s after the first Bronze 
     g_bronze_glow_said = g_level, g_bronze_glow_ticks = 0;
     m = sappend(b, 0, sizeof b, "Bronze glow: ");
     put_int(b, &m, g_bronze_glowed), m = sappend(b, m, sizeof b, " particles recoloured near the coins, types");
-    for (j = 0; j < g_bronze_kinds_n; j++) b[m++] = ' ', put_hex(b, &m, (uint32_t)g_bronze_kinds[j]);
+    for (j = 0; j < g_bronze_kinds_n; j++) m = sappend(b, m, sizeof b, " "), put_hex(b, &m, (uint32_t)g_bronze_kinds[j]);
     m = sappend(b, m, sizeof b, " (colours first seen");
-    for (j = 0; j < g_bronze_kinds_n; j++) b[m++] = ' ', put_hex(b, &m, g_bronze_was[g_bronze_kinds[j] & 0x3F]);
+    for (j = 0; j < g_bronze_kinds_n; j++) m = sappend(b, m, sizeof b, " "), put_hex(b, &m, g_bronze_was[g_bronze_kinds[j] & 0x3F]);
     m = sappend(b, m, sizeof b, "); within a unit, left:");
-    for (j = 0; j < g_bronze_near_n; j++) b[m++] = ' ', put_hex(b, &m, (uint32_t)g_bronze_near[j]);
+    for (j = 0; j < g_bronze_near_n; j++) m = sappend(b, m, sizeof b, " "), put_hex(b, &m, (uint32_t)g_bronze_near[j]);
     b[m] = 0, log_(b, 0);
     g_bronze_glowed = 0, g_bronze_kinds_n = 0, g_bronze_near_n = 0;
 }

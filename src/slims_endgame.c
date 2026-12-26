@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.0"
+#define SE_VERSION "1.0.1"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -225,7 +225,11 @@ static void log_(const char* a, const char* b) {
     g_api->log(g_mod, OPENRAC_LOG_INFO, buf);
 }
 
-static void put_int(char* buf, int* n, int v);
+static void put_int_(char* buf, int cap, int* n, int v);
+static void put_hex_(char* b, int cap, int* n, uint32_t v);
+/* 1.0.1: number writers bounded by the buffer (b must be an array here: its size is the cap) */
+#define put_int(b, n, v) put_int_((b), (int)sizeof(b), (n), (v))
+#define put_hex(b, n, v) put_hex_((b), (int)sizeof(b), (n), (v))
 /* --- the weapons' state --------------------------------------------------------------------- */
 
 static uint32_t g_table, g_slot, g_owned; /* this level's item rows, slots, owned bytes */
@@ -668,7 +672,6 @@ static int platinum_name(int32_t id, int* wheel) {
  * draws its own with OpenRAC's HUD text: a new line after the second word, 20% smaller, centred
  * where the game's lines are. */
 #define WHEEL_SCALE 0.8f
-static void put_int(char* buf, int* n, int v);
 static int sappend(char* b, int n, int max, const char* s);
 
 typedef uint64_t (*texture_fn)(int32_t);
@@ -1256,7 +1259,6 @@ static float ngpp_tier(int item) {
     return 1.0f;
 }
 static int sappend(char* b, int n, int cap, const char* s);
-static void put_hex(char* b, int* n, uint32_t v);
 #include "hcbadge.h"
 static int32_t text_by_id_inner(int32_t id);
 static int32_t mk_text_hook(int32_t id);
@@ -1613,14 +1615,14 @@ static openrac_gaddr shop_text(int32_t id, uint32_t original) {
     if (which == 3) return 0;
     if (which != 1) {
         while (n < 200 && original >= 0x100000u && rd8(original)) buf[n++] = (char)rd8(original++);
-        buf[n++] = ' ';
+        n = sappend(buf, n, sizeof buf, " ");
         if (which == 0) {
             int cursor = (int32_t)rd32(R(D->vendor) + 0x80);
             put_number(buf, &n, (cursor >= 0 && cursor < SHOP_ROWS) ? g_pb[cursor] * BOLT_RARITANIUM : 0);
         } else {
             put_number(buf, &n, raritanium_now());
         }
-        buf[n++] = ' ';
+        n = sappend(buf, n, sizeof buf, " ");
     }
     for (c = "Raritanium"; *c; c++) buf[n++] = *c;
     buf[n] = 0;
@@ -1686,12 +1688,14 @@ static void vehicle(void) {
     if (now != want && (now == SPEED || now == SPEED * SPEED_SCALE)) wrf(g_vehicle_at - 0xC8u, want);
 }
 
-static void put_int(char* buf, int* n, int v) {
+static void put_int_(char* buf, int cap, int* n, int v) {
     char d[12];
     int k = 0;
-    if (v < 0) buf[(*n)++] = '-', v = -v;
-    do d[k++] = (char)('0' + v % 10); while ((v /= 10) && k < 11);
-    while (k) buf[(*n)++] = d[--k];
+    uint32_t u = v < 0 ? 0u - (uint32_t)v : (uint32_t)v;
+    if (v < 0 && *n < cap - 1) buf[(*n)++] = '-';
+    do d[k++] = (char)('0' + u % 10u); while ((u /= 10u) && k < 11);
+    while (k && *n < cap - 1) buf[(*n)++] = d[--k];
+    if (*n < cap) buf[*n] = 0;
 }
 
 /* Four times the health: once the vehicle has set its health from the level's max (its state 0), the
@@ -1805,7 +1809,6 @@ static const char* const WEAPON_KEYS[16] = {"lancer", "nuke", "multistar", "hk22
     "blitz", "kilonoid", "meteor", "bouncer", "megarocket", "plasma", "tetrabomb", "tankbot", "sheepinator", "tesla"};
 /* g_now: game ticks (declared with pad) */
 
-static void put_int(char* buf, int* n, int v);
 /* A Platinum weapon whose effects the player hasn't turned off. */
 static int g_ice; /* item 29 is NG++'s Ice Gun (its tiers with the Ice Gun setting): Platinum's look, no effect */
 static int fx(int item) { return item >= 0 && item < 64 && !(item == 29 && g_ice) && (g_effective & ~g_fx_off & bit(item)); }
@@ -3137,9 +3140,12 @@ static void turret_refresh(uint32_t src, const float* p) {
 
 /* Tankbot Glove: the bot (2904 the Spiderbot's, 3705 the Tankbot's; spider_bot_update,
  * UpdateTimedGroundActor) runs for twice its time. Its touch on an enemy (SweepMobyArcProbe: a moby
- * of kind 5 in its sweep sets state 9, its fuse pvars +0x60 = 10): the mod puts that back to 3 after
- * the tick, before the fuse runs. */
-static int g_bot_ticks;
+ * of kind 5 in its sweep sets state 9 and its fuse to 10): the mod puts that back to 3 after the tick,
+ * before the fuse runs out. 1.0.1 (testers: the Platinum Spiderbot still blew up on enemies): the
+ * Spiderbot's (2904, spider_bot_update) fuse is its pvars +0x20 (rac2-decomp spider_bot_update.c);
+ * only the Tankbot's is +0x60, which was read for both. And it is caught on any tick of the fuse (state
+ * 9, or 5 counting down), not only the first. */
+static int g_bot_ticks, g_bot_driving;
 
 /* Its timer on screen (spider_bot_draw_timer, L00_004003F0): the game sprintf's its time into the
  * level's "%d:%02d:%02d" (one for each bot's timer, the level's two past 0x1AE000) and draws that
@@ -3216,7 +3222,7 @@ static void tankbot_tick(void) {
     int full = D == &DISCS[2] ? 1500 : 1800, limit = full * 2;
     for (m = moby_base(); in_ram(m) && m + 0x100u <= end && !bot; m += 0x100u)
         if (live(m) && (rd16(m + 0xAA) == 2904 || rd16(m + 0xAA) == 3705)) bot = m;
-    if (bot != g_bot) g_bot = bot, g_bot_ticks = 0, g_bot_state = 0, g_tc_n = -1, g_timer_at = 0;
+    if (bot != g_bot) g_bot = bot, g_bot_ticks = 0, g_bot_state = 0, g_bot_driving = 0, g_tc_n = -1, g_timer_at = 0;
     if (!bot || !fx(32)) {
         if (g_timer_shown >= 0) timer_text(-1);
         return;
@@ -3236,15 +3242,18 @@ static void tankbot_tick(void) {
     /* the touch: the bot's sweep (SweepMobyArcProbe) met an enemy and set state 9 with +0x60 = 10 in
      * pvars (its fuse). Not by Circle, not at the end of its time (timer 0), and an enemy within 6
      * units: put back to driving before the next tick blows it up. Falls and hazards are the game's. */
-    if (g_bot_state == 3 && st == 9 && g_bot_ticks < limit && g_now - g_circle_at > 2 &&
+    if (st == 3) g_bot_driving = 1;
+    else if (st != 9 && st != 5) g_bot_driving = 0;
+    if (g_bot_driving && (st == 9 || st == 5) && g_bot_ticks < limit && g_now - g_circle_at > 2 &&
         !(g_timer_at && (int32_t)rd32(g_timer_at) <= 0)) {
-        uint32_t pv = rd32(bot + 0x68), t;
+        uint32_t pv = rd32(bot + 0x68), t, fuse_at = rd16(bot + 0xAA) == 2904 ? 0x20u : 0x60u;
         float p[3];
-        int near = 0;
+        int near = 0, fuse;
         p[0] = rdf(bot + 0x10); p[1] = rdf(bot + 0x14); p[2] = rdf(bot + 0x18);
         for (t = moby_base(); in_ram(t) && t + 0x100u <= end && !near; t += 0x100u)
             if (t != bot && enemy(t) && dist2(t, p) <= 36.0f) near = 1;
-        if (near && in_ram(pv) && rd32(pv + 0x60) == 10) {
+        fuse = in_ram(pv) ? (int32_t)rd32(pv + fuse_at) : 0;
+        if (near && fuse > 1 && fuse <= 10) { /* a touch's fuse (the end of its control sets 0) */
             wr8(bot + 0x20, 3);
             st = 3;
         }
@@ -3302,13 +3311,40 @@ static void bomb_fly(uint32_t pv, const float* d0, float speed) { /* along d0 at
     /* the game adds its gravity (0.004 a tick) before it moves: put that back in */
     for (k = 0; k < 3; k++) wrf(pv + 4u * (uint32_t)k, d[k] / g * speed + (k == 2 ? 0.0040555559f : 0.0f));
 }
+/* 1.0.1 (testers: the Platinum Bouncer missed some enemies): where the game's own Bouncer aims at an enemy
+ * (update_bouncing_blast_projectile: its position + its up (+0xE0) x its health record's +0x10, the enemy's
+ * middle), its height (1 where the record has none); was its feet + 1 up, under or beside a big enemy's body. */
+static uint32_t ryno_info(uint32_t m);
+static float bomb_aim(uint32_t e, float* p) {
+    uint32_t info = ryno_info(e);
+    float h = info ? rdf(info + 0x10) : 0.0f;
+    int k;
+    if (!(h > 0.05f && h < 30.0f)) {
+        for (k = 0; k < 3; k++) p[k] = rdf(e + 0x10 + 4u * (uint32_t)k);
+        p[2] += 1.0f;
+        return 1.0f;
+    }
+    for (k = 0; k < 3; k++) p[k] = rdf(e + 0x10 + 4u * (uint32_t)k) + rdf(e + 0xE0 + 4u * (uint32_t)k) * h;
+    return h;
+}
+/* An enemy's body near the bomb: within a unit of the line from its feet up through its middle to twice
+ * that height (a man-sized one: 2 units of its feet + 1 up, as before), plus a unit for every unit of height
+ * past 1 (the big ones' bodies reach out that far) */
 static int bomb_enemy_close(const float* at) {
     uint32_t e, end = moby_end();
     for (e = moby_base(); in_ram(e) && e + 0x100u <= end; e += 0x100u) {
-        float x, y, z;
+        float mid[3], foot[3], ax[3], v[3], h, t, l2 = 0.0f, d2 = 0.0f, r;
+        int k;
         if (!enemy(e) || !rd8(e + 0x31)) continue;
-        x = rdf(e + 0x10) - at[0], y = rdf(e + 0x14) - at[1], z = rdf(e + 0x18) + 1.0f - at[2];
-        if (x * x + y * y + z * z <= 4.0f) return 1;
+        h = bomb_aim(e, mid);
+        for (k = 0; k < 3; k++) foot[k] = rdf(e + 0x10 + 4u * (uint32_t)k), ax[k] = 2.0f * (mid[k] - foot[k]), l2 += ax[k] * ax[k];
+        for (k = 0, t = 0.0f; k < 3; k++) t += (at[k] - foot[k]) * ax[k];
+        t = l2 > 0.0f ? t / l2 : 0.0f;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        for (k = 0; k < 3; k++) v[k] = at[k] - (foot[k] + ax[k] * t), d2 += v[k] * v[k];
+        r = 2.0f + (h > 1.0f ? h - 1.0f : 0.0f);
+        if (d2 <= r * r) return 1;
     }
     return 0;
 }
@@ -3369,8 +3405,8 @@ static void bombs_tick(void) {
             if (--g_bomb_t[i] <= 0) { bomb_set16(pv + 0x20, 1); break; } /* 5 s up: it blows */
             if (!t || !enemy(t) || !rd8(t + 0x31)) t = g_bomb_target[i] = nearest_live(at, BOMB_REACH);
             if (!t) { bomb_fly(pv, at, 0.0f); break; }
-            for (k = 0; k < 3; k++) d[k] = rdf(t + 0x10 + 4u * (uint32_t)k) - at[k];
-            d[2] += 1.0f; /* its middle, not its feet */
+            bomb_aim(t, d); /* its middle, as the game's own Bouncer aims */
+            for (k = 0; k < 3; k++) d[k] -= at[k];
             bomb_fly(pv, d, BOMB_SPEED);
             break;
         }
@@ -3734,6 +3770,8 @@ static void read_settings(void* user) {
  * "You found an old Gold Bolt!" for a Gold Bolt: its text, any that names the metal ("latin": every
  * language's), while a Gold entry is set and 4 s after. */
 #define GOLD_COUNT 5
+#define GOLD_ENTRY 3u   /* pvars +0xC's low half (non-zero: no first-bolt scene), as before */
+#define GOLD_CAUGHT 0xEu /* pvars: the byte the game sets as it is caught */
 #define GOLD_BIT 59
 #define GOLD_MARK 58          /* the Gold bits are this version's (test builds left stray ones) */
 #define GOLD_RESET 57         /* 0.10.3's one-time reset of the Gold Bolts and Gold weapons done */
@@ -3758,7 +3796,19 @@ static int gold_here(void) { /* a Gold Bolt placed on this level */
     for (i = 0; i < GOLD_COUNT; i++) if (g_gb[i].level == g_level) return 1;
     return 0;
 }
-static int gold_entry_set(void) { return g_level >= 0 && g_level < 28 && rd8(D->pb_flags + 4u * (uint32_t)g_level + 3u); }
+/* 1.0.1: a live Gold Bolt the game has just caught (its own pvars +0xE, set as it is caught: gold_bolt_spawn) */
+static int gold_caught(int i) {
+    uint32_t m, pv;
+    if (g_gold_slot[i] < 0) return 0;
+    m = moby_base() + 0x100u * (uint32_t)g_gold_slot[i];
+    pv = rd32(m + 0x68);
+    return rd16(m + 0xAA) == BOLT_CLASS && in_ram(pv) && rd8(pv + GOLD_CAUGHT) != 0;
+}
+static int gold_entry_set(void) {
+    int i;
+    for (i = 0; i < GOLD_COUNT; i++) if (g_gb[i].level == g_level && gold_caught(i)) return 1;
+    return 0;
+}
 
 /* --- the Gold weapons: five displays in the Gadgetron room on Barlow ------------------------------ *
  * Each Gold weapon's preview model (its row +0x14, the class the vendor shows) spawned, turning,
@@ -4100,16 +4150,17 @@ static void gold_shine_off(int slot, int on) {
 }
 
 /* The Gold Bolts (0.0.18): the game's own Platinum Bolt (class 1134) at each place the user set,
- * as 0.9.11 made them on Barlow: spawned with its pvars' number (+0 and +0xC) as entry GOLD_ENTRY of
- * its planet's row of the collected table (each of these planets has at most three Platinum Bolts:
- * entries 0-2), -1 at +4 and +8, its home at +0x10, then the game's own update (moby_drive off). The
- * row's entry the game sets as it is caught is put back to 0 at once and the bolt marked got; a got
+ * as 0.9.11 made them on Barlow, -1 at +4 and +8, its home at +0x10, then the game's own update (moby_drive off).
+ * 1.0.1: the game marks a bolt caught with g_level_progress_flags[pvars[0] + 4 * level] = 1, and 0.0.18-1.0.0 made
+ * that entry 3 of the planet's row and cleared entry 3 on every planet each tick, so a planet's real fourth Platinum
+ * Bolt (Endako, Dobbo, Grelbin ...) was uncollected on each load (testers, 26 Dec). Now pvars[0] points that byte at
+ * the bolt's own pvars +0xE (the unused top of +0xC, as Model Swap Framework's flight parts do): the Platinum Bolt
+ * table and the save are never touched, and the bolt is marked got when its byte is set; a got
  * bolt gone is collected (its Gold bit, kept when the game next saves); gone and not got (a restart),
  * it is made again. Gold (TINT) with the race item box's glow.
  * Notak's (level 6): over Thermanator-frozen water. The level's Therm Water mobys (class 4018, pvars
  * +0x14 "frozen", Wrench's update4018): the nearest to the bolt says. Not frozen: no bolt (taken away
  * if it was up), its glow at 15%. */
-#define GOLD_ENTRY 3u
 #define THERM_WATER 4018
 #define THERM_POOL 4054 /* the fountain's wading pool the Notak Gold Bolt sits over: the same update (effect_group_update), the same pvars */
 static int g_frozen_was = -1;
@@ -4145,7 +4196,8 @@ static void gold_bolt_spawn(int i) {
     m = moby_base() + 0x100u * (uint32_t)g_gold_slot[i];
     pv = rd32(m + 0x68);
     if (!in_ram(pv)) { g_api->moby_kill(g_mod, g_gold_slot[i]), g_gold_slot[i] = -2; return; }
-    wr32(pv + 0x0, GOLD_ENTRY), wr32(pv + 0x4, 0xFFFFFFFFu), wr32(pv + 0x8, 0xFFFFFFFFu), wr32(pv + 0xC, GOLD_ENTRY);
+    wr32(pv + 0x0, pv + GOLD_CAUGHT - D->pb_flags - 4u * (uint32_t)g_level);
+    wr32(pv + 0x4, 0xFFFFFFFFu), wr32(pv + 0x8, 0xFFFFFFFFu), wr32(pv + 0xC, GOLD_ENTRY);
     for (k = 0; k < 3; k++) wrf(pv + 0x10 + 4u * (uint32_t)k, g_gb[i].at[k]);
     g_api->moby_drive(g_mod, g_gold_slot[i], 0); /* the game's own code from here */
 }
@@ -4215,10 +4267,12 @@ static int glow_words(uint32_t fn, uint32_t out[2]) {
     }
     return 0;
 }
-static void put_hex(char* b, int* n, uint32_t v) {
+static void put_hex_(char* b, int cap, int* n, uint32_t v) {
     int k;
+    if (*n + 10 >= cap) return; /* "0x" and 8 digits, or nothing */
     b[(*n)++] = '0', b[(*n)++] = 'x';
     for (k = 28; k >= 0; k -= 4) b[(*n)++] = "0123456789ABCDEF"[v >> k & 15];
+    b[*n] = 0;
 }
 static uint32_t gold_of(uint32_t c) { /* 0xAABBGGRR: gold (0xD9, 0xA1, 0x22) at c's brightness, c's alpha */
     uint32_t r = c & 0xFF, g = c >> 8 & 0xFF, b = c >> 16 & 0xFF, m = r > g ? (r > b ? r : b) : (g > b ? g : b);
@@ -4240,8 +4294,8 @@ static void glow_tick(void) {
         g_glow_w[0] = a[0], g_glow_w[1] = a[1], g_glow_w_level = g_level; /* 0.0.49: the Notak ghost's faint rings */
         g_glow_plat[0] = rd32(a[0]), g_glow_plat[1] = rd32(a[1]), g_glow_gold[0] = gold_of(g_glow_plat[0]), g_glow_gold[1] = gold_of(g_glow_plat[1]);
         n = sappend(b, 0, sizeof b, "Gold glow: level "), put_int(b, &n, g_level);
-        n = sappend(b, n, sizeof b, " words "), put_hex(b, &n, a[0]), b[n++] = ' ', put_hex(b, &n, a[1]);
-        n = sappend(b, n, sizeof b, " were "), put_hex(b, &n, rd32(a[0])), b[n++] = ' ', put_hex(b, &n, rd32(a[1]));
+        n = sappend(b, n, sizeof b, " words "), put_hex(b, &n, a[0]), n = sappend(b, n, sizeof b, " "), put_hex(b, &n, a[1]);
+        n = sappend(b, n, sizeof b, " were "), put_hex(b, &n, rd32(a[0])), n = sappend(b, n, sizeof b, " "), put_hex(b, &n, rd32(a[1]));
         n = sappend(b, n, sizeof b, g_puff_gate_ok ? ", gold for the Gold Bolts only" : ", gold for the level (the moby gate is another mod's)");
         b[n] = 0, log_(b, 0);
         if (!g_puff_gate_ok) g_glow_plat[0] = g_glow_gold[0], g_glow_plat[1] = g_glow_gold[1], glow_set(0); /* as 0.0.24-0.0.101 */
@@ -4251,23 +4305,10 @@ static void glow_tick(void) {
 }
 
 static void gold_bolts_tick(void) {
-    uint32_t row = D->pb_flags + 4u * (uint32_t)g_level;
     int i;
     if (g_level < 0 || g_level >= 28 || !g_api->moby_spawn || !g_api->moby_drive) return;
-    if (rd8(row + GOLD_ENTRY)) { /* caught: the entry back to 0, the nearest live Gold Bolt got */
-        float best = 100.0f;
-        int who = -1;
-        g_gold_popup = g_now;
-        for (i = 0; i < GOLD_COUNT; i++)
-            if (g_gold_slot[i] >= 0 && g_gb[i].level == g_level && !g_gold_got[i]) {
-                uint32_t m = moby_base() + 0x100u * (uint32_t)g_gold_slot[i];
-                float dx = rdf(m + 0x10) - rdf(D->hero + 0x80), dy = rdf(m + 0x14) - rdf(D->hero + 0x84);
-                float dz = rdf(m + 0x18) - rdf(D->hero + 0x88);
-                if (dx * dx + dy * dy + dz * dz < best) best = dx * dx + dy * dy + dz * dz, who = i;
-            }
-        if (who >= 0) g_gold_got[who] = 1;
-        wr8(row + GOLD_ENTRY, 0);
-    }
+    for (i = 0; i < GOLD_COUNT; i++) /* caught (its own byte; 1.0.1: never the Platinum Bolt table) */
+        if (g_gb[i].level == g_level && !g_gold_got[i] && gold_caught(i)) g_gold_got[i] = 1, g_gold_popup = g_now;
     if ((int32_t)rd32(R(D->game_mode)) != 0) return;
     for (i = 0; i < GOLD_COUNT; i++) {
         uint32_t m;
@@ -4932,12 +4973,12 @@ static void pvs_tick_(void) {
             /* 0.0.32: the spin the game's update makes (the logo's manipulators: pvars +0x20 quaternion x1000),
              * the logo's colour, the grow (+0x90) and the beam's first word, to see which part is lost */
             if (in_ram(v)) {
-                n = sappend(b, n, sizeof b, " spin "), put_int(b, &n, (int)(rdf(v + 0x20) * 1000.0f)), b[n++] = '/';
+                n = sappend(b, n, sizeof b, " spin "), put_int(b, &n, (int)(rdf(v + 0x20) * 1000.0f)), n = sappend(b, n, sizeof b, "/");
                 put_int(b, &n, (int)(rdf(v + 0x2C) * 1000.0f));
                 n = sappend(b, n, sizeof b, " grow "), put_int(b, &n, (int)(rdf(v + 0x90) * 100.0f));
             }
             if (in_ram(lg)) n = sappend(b, n, sizeof b, " colour "), put_hex(b, &n, rd32(lg + 0x78));
-            if (g_beam) n = sappend(b, n, sizeof b, " beams "), put_int(b, &n, g_beams_n), b[n++] = ' ', put_hex(b, &n, rd32(g_beam));
+            if (g_beam) n = sappend(b, n, sizeof b, " beams "), put_int(b, &n, g_beams_n), n = sappend(b, n, sizeof b, " "), put_hex(b, &n, rd32(g_beam));
             b[n] = 0, log_(b, 0);
             logged = g_level, at = g_now;
         }

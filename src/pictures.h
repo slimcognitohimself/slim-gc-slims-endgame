@@ -28,7 +28,7 @@ static int same4(const uint8_t* a, const char* b) { return a[0] == (uint8_t)b[0]
 static void pic_log(const char* what, int item, int w, int v, int own) {
     char buf[96];
     int n = 0;
-    put_int(buf, &n, item); buf[n++] = ' '; put_int(buf, &n, w); buf[n++] = ' ';
+    put_int(buf, &n, item); n = sappend(buf, n, sizeof buf, " "); put_int(buf, &n, w); n = sappend(buf, n, sizeof buf, " ");
     if (v >= 0) { buf[n++] = "pgc"[v]; put_int(buf, &n, own); }
     buf[n] = 0;
     log_(what, buf);
@@ -361,7 +361,7 @@ static void pictures_tick(void) {
         put_int(b, &n, (int)(e & 0x7FFFFFFF));
         for (item = 1; item < ITEM_COUNT && n < 100; item++)
             if (owns(item) && pic_variant(item) >= 0) {
-                b[n++] = ' ', put_int(b, &n, item), b[n++] = ':';
+                n = sappend(b, n, sizeof b, " "), put_int(b, &n, item), n = sappend(b, n, sizeof b, ":");
                 put_int(b, &n, (int16_t)rd16(row_of(item) + 0x06));
             }
         b[n] = 0, log_(b, 0);

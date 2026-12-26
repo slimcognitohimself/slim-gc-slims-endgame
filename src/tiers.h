@@ -128,7 +128,6 @@ static int xp_step(int t) { return t == 1 || t == 3 || (t >= 5 && t < TIERS); }
  * executable's (g_table), which is all 0.0.62 wrote: a Seraph Vaporizer hit for its Ultra's 80.
  * Found once a level by its rows 1-24 (the bytes before +0x6C, which the mod never writes) equal to
  * the executable's; every write to a row is made in both. */
-static void put_hex(char* b, int* n, uint32_t v);
 static int sappend(char* b, int n, int max, const char* s);
 static uint32_t g_ltable;
 static int g_ltable_level = -2;

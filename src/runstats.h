@@ -345,7 +345,7 @@ static void rs_rewards_file(void) {
     static const char HEX[] = "0123456789abcdef";
     int n = 0, k, i;
     FILE* f;
-    for (k = 0; k < g_tbook_n && n < (int)sizeof t - 24; k++) {
+    for (k = 0; k < g_tbook_n && n < (int)sizeof t - 32; k++) {
         uint8_t g = rs_rec_tags(g_tbook[k]);
         if (!g) continue;
         for (i = 0; i < 8; i++) t[n++] = HEX[g_tbook[k][i] >> 4], t[n++] = HEX[g_tbook[k][i] & 15];

@@ -185,8 +185,8 @@ static void oh_bar(uint32_t m, float frac, oh_snap* s) {
         char b[160];
         int n = sappend(b, 0, sizeof b, "XP bar x100: meter ");
         g_bar_logged = 1;
-        put_int(b, &n, (int)(rdf(pos) * 100.0f)), b[n++] = ' ', put_int(b, &n, (int)(rdf(pos + 4u) * 100.0f));
-        n = sappend(b, n, sizeof b, ", offsets "), put_int(b, &n, (int)(xoff * 100.0f)), b[n++] = ' ', put_int(b, &n, (int)(yoff * 100.0f));
+        put_int(b, &n, (int)(rdf(pos) * 100.0f)), n = sappend(b, n, sizeof b, " "), put_int(b, &n, (int)(rdf(pos + 4u) * 100.0f));
+        n = sappend(b, n, sizeof b, ", offsets "), put_int(b, &n, (int)(xoff * 100.0f)), n = sappend(b, n, sizeof b, " "), put_int(b, &n, (int)(yoff * 100.0f));
         n = sappend(b, n, sizeof b, ", hud scale "), put_int(b, &n, (int)(sc * 100.0f)), n = sappend(b, n, sizeof b, " mode "), put_int(b, &n, mode);
         n = sappend(b, n, sizeof b, ", screen height "), put_int(b, &n, (int)(s->screen_h * 100.0f));
         n = sappend(b, n, sizeof b, ", height "), put_int(b, &n, (int)(h * 100.0f)), n = sappend(b, n, sizeof b, ", y "), put_int(b, &n, (int)(s->by0 * 100.0f));
