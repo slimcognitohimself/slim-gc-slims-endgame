@@ -140,6 +140,7 @@ static void box_draw(const openrac_overlay* o, float x, float y, float w, float 
 static void hud_box(const openrac_overlay* o) { box_draw(o, g_box_x, HUD_MID - 11.0f, g_box_w, 22.0f, g_box_a); }
 static int gold_left_here(void) { /* this level's Gold Bolt, not collected */
     int i;
+    if (gold_carry_pending()) return 0; /* 1.0.2: a challenge mode game not saved yet: its bits not known */
     for (i = 0; i < GOLD_COUNT; i++)
         if (g_gb[i].level == g_level && !((g_platinum >> (GOLD_BIT + i)) & 1u)) return 1;
     return 0;

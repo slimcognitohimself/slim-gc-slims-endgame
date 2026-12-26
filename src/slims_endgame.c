@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.1"
+#define SE_VERSION "1.0.2"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -1158,6 +1158,10 @@ static int multistar_rooted(void) {
 }
 static void maktar_pad(uint8_t* report, int size);
 static void rs_pad(const uint8_t* report);
+/* 1.0.2 (testers: the Platinum Multi-Star wouldn't throw on the move for one player): Dead Aim (rac2-dead-aim) turns the
+ * player's own buttons into the game's in its pad callback (Fire on another button becomes Circle). Pad callbacks run in
+ * load order, so a Slim's Endgame before it saw no Circle and the game rooted him to throw (and a bot's detonate went
+ * unseen). The manifest now loads it after Dead Aim ("load": {"after"}), so this sees the report as the game will. */
 static void pad(void* user, int port, uint8_t* report, int size) {
     (void)user;
     if (port != 0 || size < 2) return;
@@ -2088,12 +2092,38 @@ static int xbomb_kind(uint32_t m);
 static int wboosts(void);
 static uint32_t g_vmissile;
 static float g_vmissile_at[3];
+/* 1.0.2 (the user: the regular Clank Zapper never gains XP): an enemy's kill credit is its health record's +0x17,
+ * set when a new attacker hits it (moby_update_aim_target_strength: +0x18 the attacker, +0x17
+ * moby_get_kind_slot of it). The Zapper's beam (3800/601) is Ratchet's, so moby_get_kind_slot gives the weapon in
+ * his hand, and the Shocker turret's gives the Miniturret (41). An enemy whose last attacker is one of those gets
+ * the Clank Zapper (9) back as its credit, each game tick, so its kill's XP goes to the Zapper. */
+#define ZAP_MAX 16
+static uint32_t g_zap[ZAP_MAX][2]; /* the enemy, the source */
+static int g_zap_at[ZAP_MAX], g_zap_next;
+static uint32_t ryno_info(uint32_t m);
+static void zap_note(uint32_t moby, uint32_t src) {
+    int i, c = in_ram(src) ? rd16(src + 0xAA) : -1;
+    if (!(c == 3800 || c == 601 || (g_ct_m && src == g_ct_m))) return;
+    for (i = 0; i < ZAP_MAX && !(g_zap[i][0] == moby && g_zap[i][1] == src); i++) {}
+    if (i == ZAP_MAX) i = g_zap_next++ % ZAP_MAX;
+    g_zap[i][0] = moby, g_zap[i][1] = src, g_zap_at[i] = g_now;
+}
+static void zap_credit(void) {
+    int i;
+    for (i = 0; i < ZAP_MAX; i++) {
+        uint32_t info;
+        if (!g_zap[i][0]) continue;
+        if (g_now - g_zap_at[i] > 600 || !in_ram(g_zap[i][0])) { g_zap[i][0] = 0; continue; }
+        if ((info = ryno_info(g_zap[i][0])) && rd32(info + 0x18) == g_zap[i][1] && rd8(info + 0x17) != 9) wr8(info + 0x17, 9);
+    }
+}
 static void read_hit(uint32_t moby, uint32_t hit) {
     static uint32_t seen[16][2];
     static int seen_at[16], seen_next;
     uint32_t src = rd32(hit + 0x20);
     float d = rdf(hit + 0x2C);
     int item, k, post;
+    if (enemy(moby) && d > 0.0f) zap_note(moby, src);
     if (!g_effective || !enemy(moby) || !(d > 0.0f && d < 100000.0f)) return;
     for (k = 0; k < 16; k++)
         if (seen[k][0] == hit && seen[k][1] == moby && g_now - seen_at[k] <= 1) return;
@@ -3786,6 +3816,10 @@ typedef struct { int level; float at[3]; } gbolt;
 static const gbolt g_gb[GOLD_COUNT] = {
     {1, {383.30f, 391.25f, 112.55f}}, {6, {210.17f, 119.02f, 53.67f}}, {9, {226.89f, 495.41f, 326.83f}},
     {13, {288.25f, 200.27f, 121.78f}}, {17, {603.97f, 407.97f, 159.53f}}};
+/* 1.0.2: where each is this level visit (gold_place: Oozla's moved off its crates), its light prop */
+static float g_gold_at[GOLD_COUNT][3];
+static int g_gold_at_level[GOLD_COUNT] = {-2, -2, -2, -2, -2}, g_gold_light[GOLD_COUNT] = {-1, -1, -1, -1, -1};
+static int g_gold_mat = 0; /* 1.0.2: the material the port took for the Gold Bolts: 0 not tried, 1 paint with effects, 2 paint, 3 tint */
 static int gold_count(void) {
     int i, n = 0;
     for (i = 0; i < GOLD_COUNT; i++) n += (int)((g_platinum >> (GOLD_BIT + i)) & 1u);
@@ -4184,13 +4218,49 @@ static void displays_tick(void) {
     displays_tick_inner();
     gold_colour((g_gold_near && g_gold_prompt == g_gold_prompt_buf) || g_relic_on || g_now - g_gold_popup <= 4 * SECOND);
 }
+/* 1.0.2 (the user: Oozla's Gold Bolt too easily caught breaking the crates beside it): on Oozla it is moved 2 units
+ * along the ground away from the middle of the crates (classes 500-512) within 6 units of its place, once a level
+ * visit, at its first spawn (the level's crates whole then). Elsewhere, and with no crate near, its place as set. */
+static void gold_place(int i) {
+    uint32_t m, end = moby_end();
+    float cx = 0.0f, cy = 0.0f, dx, dy, l;
+    int k, n = 0;
+    if (g_gold_at_level[i] == g_level) return;
+    g_gold_at_level[i] = g_level;
+    for (k = 0; k < 3; k++) g_gold_at[i][k] = g_gb[i].at[k];
+    if (g_gb[i].level != 1) return;
+    for (m = moby_base(); in_ram(m) && m + 0x100u <= end; m += 0x100u) {
+        int c = rd16(m + 0xAA);
+        if (c < 500 || c > 512 || rd8(m + 0x20) >= 0x80) continue;
+        dx = rdf(m + 0x10) - g_gb[i].at[0], dy = rdf(m + 0x14) - g_gb[i].at[1];
+        if (dx * dx + dy * dy <= 36.0f && rdf(m + 0x18) - g_gb[i].at[2] < 4.0f && g_gb[i].at[2] - rdf(m + 0x18) < 4.0f) cx += rdf(m + 0x10), cy += rdf(m + 0x14), n++;
+    }
+    if (!n) return;
+    dx = g_gb[i].at[0] - cx / (float)n, dy = g_gb[i].at[1] - cy / (float)n;
+    if ((l = sqrtf_(dx * dx + dy * dy)) < 0.05f) return;
+    g_gold_at[i][0] += dx / l * 2.0f, g_gold_at[i][1] += dy / l * 2.0f;
+    {
+        char b[96];
+        int q = sappend(b, 0, sizeof b, "Oozla Gold Bolt: moved 2 units off ");
+        put_int(b, &q, n), q = sappend(b, q, sizeof b, " crate(s), now x100 "), put_int(b, &q, (int)(g_gold_at[i][0] * 100.0f));
+        q = sappend(b, q, sizeof b, " "), put_int(b, &q, (int)(g_gold_at[i][1] * 100.0f));
+        b[q] = 0, log_(b, 0);
+    }
+}
+static void gold_material(uint32_t m);
+/* 1.0.2 (a tester: "an old Gadgetron relic was on Oozla" in Challenge Mode 1 with every Gold Bolt collected): a challenge
+ * mode game has no save clock until it is first saved, so watch_clock holds the carried bits aside (g_carried) and the
+ * mod's bits read 0 until then: Oozla's notice showed and its Gold Bolt would have come back. Until that first save,
+ * neither. */
+static int gold_carry_pending(void) { return g_from_nothing && g_carried; }
 static void gold_bolt_spawn(int i) {
     openrac_moby pose;
     uint32_t m, pv;
     int k;
     for (k = 0; k < (int)sizeof pose; k++) ((uint8_t*)&pose)[k] = 0;
     pose.size = sizeof pose, pose.scale = 0.1477f;
-    for (k = 0; k < 3; k++) pose.position[k] = g_gb[i].at[k];
+    gold_place(i);
+    for (k = 0; k < 3; k++) pose.position[k] = g_gold_at[i][k];
     g_gold_slot[i] = g_api->moby_spawn(g_mod, BOLT_CLASS, &pose), g_gold_got[i] = 0;
     if (g_gold_slot[i] < 0) { g_gold_slot[i] = -2; return; }
     m = moby_base() + 0x100u * (uint32_t)g_gold_slot[i];
@@ -4198,7 +4268,7 @@ static void gold_bolt_spawn(int i) {
     if (!in_ram(pv)) { g_api->moby_kill(g_mod, g_gold_slot[i]), g_gold_slot[i] = -2; return; }
     wr32(pv + 0x0, pv + GOLD_CAUGHT - D->pb_flags - 4u * (uint32_t)g_level);
     wr32(pv + 0x4, 0xFFFFFFFFu), wr32(pv + 0x8, 0xFFFFFFFFu), wr32(pv + 0xC, GOLD_ENTRY);
-    for (k = 0; k < 3; k++) wrf(pv + 0x10 + 4u * (uint32_t)k, g_gb[i].at[k]);
+    for (k = 0; k < 3; k++) wrf(pv + 0x10 + 4u * (uint32_t)k, g_gold_at[i][k]);
     g_api->moby_drive(g_mod, g_gold_slot[i], 0); /* the game's own code from here */
 }
 /* The Platinum Bolt's glow made gold (0.0.24, the user's way): the bolt's update draws four fading
@@ -4347,11 +4417,49 @@ static void gold_bolts_tick(void) {
             }
             continue;
         }
-        if (g_gold_slot[i] == -1) gold_bolt_spawn(i);
+        if (g_gold_slot[i] == -1 && !gold_carry_pending()) gold_bolt_spawn(i);
         if (g_gold_slot[i] < 0) continue;
         m = moby_base() + 0x100u * (uint32_t)g_gold_slot[i];
-        if (g_material) g_material(g_mod, m, 1u /* tint */, GOLD_RGB);
+        gold_material(m);
         if (g_gold_shine[i] != g_gold_slot[i]) g_gold_shine[i] = g_gold_slot[i], gold_shine_off(g_gold_slot[i], 1); /* 0.0.37 */
+    }
+}
+/* 1.0.2 (the user: the Gold Bolt's glow was the Platinum Bolt's): its halo and sparkles are its glow packets and the
+ * effects tied to it, drawn by its draw callbacks (not inside its update, where 0.0.102's word swap is), so the gold
+ * words never reached them. Paint (OpenRAC 1.34) draws the bolt in gold and its glow packets in gold; with the effects
+ * bit (1.39) the particles tied to it too. A port without them: the tint, as before. */
+#define MAT_PAINT_FX (5u | 0x2000000u) /* OPENRAC_MOBY_MATERIAL_PAINT_AT(0) | OPENRAC_MOBY_MATERIAL_PAINT_EFFECTS */
+#define MAT_PAINT 5u
+static void gold_material(uint32_t m) {
+    if (!g_material) return;
+    if (g_gold_mat <= 1 && g_material(g_mod, m, MAT_PAINT_FX, GOLD_RGB) == OPENRAC_HOOK_OK) { g_gold_mat = 1; return; }
+    if (g_gold_mat <= 2 && g_material(g_mod, m, MAT_PAINT, GOLD_RGB) == OPENRAC_HOOK_OK) { g_gold_mat = 2; return; }
+    g_gold_mat = 3, g_material(g_mod, m, 1u /* tint */, GOLD_RGB);
+}
+/* 1.0.2 (the user: "a golden light source from a gold bolt, just a faint golden glow, which disappears when the bolt is
+ * collected"): the SDK has no light, so a soft gold glow added to the frame (assets/gold_glow.glb, tools/make_glow.py:
+ * three crossed quads with a fading disc) at a live Gold Bolt, 2.5 units out, breathing a little. Hidden when the bolt
+ * is gone (caught, or Notak's water not frozen). */
+static void gold_lights(void) {
+    int i;
+    if (!g_api->prop_create || !g_api->prop_pose || !g_api->prop_hide) return;
+    for (i = 0; i < GOLD_COUNT; i++) {
+        int show = g_gb[i].level == g_level && g_gold_slot[i] >= 0 && !g_gold_got[i] && (int32_t)rd32(R(D->game_mode)) == 0;
+        openrac_prop_pose pp;
+        uint8_t* z = (uint8_t*)&pp;
+        float b;
+        int k;
+        if (g_gb[i].level != g_level) { g_gold_light[i] = -1; continue; } /* another level: its props went with the last */
+        if (!show) { if (g_gold_light[i] >= 0) g_api->prop_hide(g_mod, g_gold_light[i], 1); continue; }
+        if (g_gold_light[i] < 0 && (g_gold_light[i] = g_api->prop_create(g_mod, "assets/gold_glow.glb")) < 0) { g_gold_light[i] = -1; continue; }
+        for (k = 0; k < (int)sizeof pp; k++) z[k] = 0;
+        b = (float)(g_now % 120 < 60 ? g_now % 120 : 120 - g_now % 120) / 60.0f;
+        pp.size = sizeof pp, pp.flags = OPENRAC_PROP_TINT, pp.rotation[3] = 1.0f, pp.scale = 2.5f;
+        for (k = 0; k < 3; k++) pp.position[k] = g_gold_at[i][k];
+        pp.tint[0] = 0.85f, pp.tint[1] = 0.63f, pp.tint[2] = 0.13f, pp.tint[3] = 0.22f + 0.06f * b; /* D9 A1 22, faint */
+        pp.blend = OPENRAC_PROP_ADD;
+        g_api->prop_hide(g_mod, g_gold_light[i], 0);
+        if (g_api->prop_pose(g_mod, g_gold_light[i], &pp) == OPENRAC_HOOK_UNKNOWN) g_gold_light[i] = -1; /* gone with a reload: again next frame */
     }
 }
 static void hud_tick(void);
@@ -4663,6 +4771,7 @@ static void gold_tick(void) {
     displays_tick(); /* any level: the Gold weapons' displays */
     glow_tick();
     gold_bolts_tick(); /* the Gold Bolts' places (placeholders until they are real ones) */
+    gold_lights(); /* 1.0.2: their faint gold light */
     hud_tick();
     pictures_tick(); /* the weapons menu's pictures */
     name_tick();     /* its name line */
@@ -4842,6 +4951,7 @@ static void approach_speed(void) {
     bronze_glow(); /* 0.0.37: the Bronze coins' glow bronze (bronze.h) */
     crystals_tick(); /* 0.0.46: Desert Crystals and moonstones feeding their enemies (crystals.h) */
     zodiac_hero(); /* 0.0.66: the Zodiac's pulse, the mod's (zodiac.h) */
+    zap_credit(); /* 1.0.2: the Clank Zapper's kill credit */
 }
 
 /* The lettering at the logo: its joint 2 dropped once, the prop posed at its size and place, turning. */
@@ -5053,16 +5163,22 @@ static void on_frame(void* user) {
 
 /* 0.0.49 (the user, 14 Dec): Platinum Weapons (this mod's older self) and any NG++ can't run beside
  * Slim's Endgame: each found is logged and named in a box over the game (clash_overlay, hudbox.h). */
+static int same_text(const char* a, const char* b) {
+    while (*a && *a == *b) a++, b++;
+    return *a == *b;
+}
 static void check_order(void) {
     static const char* const ID[2] = {"rac2-platinum-weapons", "ng-plus-plus"};
     static const char* const NAME[2] = {"Platinum Weapons", "NG++"};
-    int i, k, count;
+    int i, k, count, self = -1, aim = -1;
     if (g_api->api_minor < 14 || !g_api->mod_count) return;
     count = g_api->mod_count();
     for (i = 0; i < count; i++) {
         openrac_mod_entry e;
         e.size = sizeof e;
         if (g_api->mod_entry(i, &e) != OPENRAC_HOOK_OK || !e.id) continue;
+        if (same_text(e.id, "rac2-slims-endgame")) self = i;
+        if (same_text(e.id, "rac2-dead-aim")) aim = i;
         for (k = 0; k < 2; k++) {
             const char* id;
             int j, hit = 0;
@@ -5077,6 +5193,9 @@ static void check_order(void) {
                                                  : "Platinum Weapons is on: Slim's Endgame replaces it, turn it off in the Mods tab");
         }
     }
+    if (self >= 0 && aim > self) /* 1.0.2: the pad callbacks in load order (see pad()) */
+        g_api->log(g_mod, OPENRAC_LOG_WARN, "Dead Aim loads after Slim's Endgame: the Platinum Multi-Star's throw on the move and the bots' "
+                                            "detonate can miss its buttons; switch Slim's Endgame off and on in the Mods tab to load it after");
 }
 
 static void mods_loaded(void* user) { (void)user; check_order(); }
