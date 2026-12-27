@@ -2512,7 +2512,8 @@ static float sqrtf_(float x) { /* Newton's, no libm */
  *   camera's line out to 128 units, kept within 20 deg of his aim, as the Vaporizer's first-person
  *   shots); else level along Ratchet's facing (the gun sways as it fires) - level against the
  *   game's gravity up, his own on gravity plating (0.9.20: was the world's, so on a wall or ceiling
- *   the shot went sideways) - in place of the gun's random +-0.15 x / y;
+ *   the shot went sideways) - in place of the gun's random +-0.15 x / y; with Dead Aim on, along the weapon
+ *   row it aims (1.0.3, weapon_row_way);
  * - without a lock-on, x METEOR_SPEED, once (as the Tetrabomb's mines); lock-on shots untouched;
  * - without a lock-on, each tick only METEOR_DROP of the game's gravity (a level shot falls its
  *   height over 1 / sqrt(METEOR_DROP) the distance: 0.4 -> 1.58x). Lock-on shots keep the game's. */
@@ -2522,6 +2523,19 @@ static float sqrtf_(float x) { /* Newton's, no libm */
 static uint32_t g_meteor[METEORS];
 static float g_meteor_v[METEORS][3];
 static uint8_t g_meteor_free[METEORS]; /* 1: not locked on, its gravity cut */
+static int g_deadaim_on; /* 1.0.3: Dead Aim (rac2-dead-aim) loaded (check_order) */
+/* 1.0.3 (chalk: no aiming up or down with Dead Aim): Dead Aim points the hero's weapon row (hero +0x730, the
+ * forward the game's lobbed throws aim along) at its crosshair each tick, and loads before this mod, so the
+ * row read here is its aim; the game's own fills it with his flat facing. A unit vector in OUT, 0 if not. */
+static int weapon_row_way(float* out) {
+    float l;
+    int k;
+    for (k = 0; k < 3; k++) out[k] = rdf(D->hero + 0x730u + 4u * (uint32_t)k);
+    l = sqrtf_(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
+    if (!(l > 0.5f && l < 2.0f)) return 0;
+    for (k = 0; k < 3; k++) out[k] /= l;
+    return 1;
+}
 static const uint32_t AIM_NTSC[31] = {0x37FA90, 0x375D50, 0x387240, 0x381000, 0x3A57B0, 0x394C80, 0x3C3170, 0x375B68, 0x3903C8, 0x37CFB8, 0x396960, 0x3942F8, 0x385308, 0x3893F0, 0x38A240, 0x39B5E8, 0x377758, 0x3830B8, 0x39DEC0, 0x37DBE8, 0x397BC0, 0, 0x383210, 0x387928, 0x376D18, 0x38EB28, 0x37F238, 0, 0, 0, 0x3801C0};
 static const uint32_t AIM_NTSC2[31] = {0x380EF8, 0x377168, 0x388728, 0x382568, 0x3A6BC8, 0x3960F0, 0x3C46E0, 0x376E70, 0x391840, 0x37E350, 0x397DD0, 0x395708, 0x386608, 0x38A8D0, 0x38B730, 0x39CA60, 0x378BC0, 0x3845A0, 0x39F308, 0x37EE30, 0x399020, 0, 0x384678, 0x388D90, 0x378178, 0x38FF98, 0x380720, 0, 0, 0, 0x381468};
 static const uint32_t AIM_PAL[31] = {0x3828C8, 0x378988, 0x38A178, 0x383EB0, 0x3A85F8, 0x397A78, 0x3C6030, 0x3787C8, 0x393268, 0x37FD80, 0x399758, 0x3970D8, 0x388000, 0x38C1F8, 0x38D080, 0x39E4B0, 0x37A478, 0x385F40, 0x3A0C78, 0x380778, 0x39AB28, 0, 0x385FC0, 0x38A6D8, 0x379A50, 0x3918E8, 0x382110, 0, 0, 0, 0x382F18};
@@ -2634,7 +2648,7 @@ static void meteor_tick(void) {
                     if (l > 0.001f) for (k = 0; k < 3; k++) up[k] /= l;
                     else up[0] = up[1] = 0.0f, up[2] = 1.0f;
                 }
-                if (first ? reticle_way(p, w) : nearest_way(hero_m, v, up, w)) {
+                if (first ? reticle_way(p, w) : (g_deadaim_on && weapon_row_way(w)) || nearest_way(hero_m, v, up, w)) {
                     for (k = 0; k < 3; k++) v[k] = w[k] * sp;
                 }
             }
@@ -5230,6 +5244,7 @@ static void check_order(void) {
                                                  : "Platinum Weapons is on: Slim's Endgame replaces it, turn it off in the Mods tab");
         }
     }
+    g_deadaim_on = aim >= 0;
     if (self >= 0 && aim > self) /* 1.0.2: the pad callbacks in load order (see pad()) */
         g_api->log(g_mod, OPENRAC_LOG_WARN, "Dead Aim loads after Slim's Endgame: the Platinum Multi-Star's throw on the move and the bots' "
                                             "detonate can miss its buttons; switch Slim's Endgame off and on in the Mods tab to load it after");
