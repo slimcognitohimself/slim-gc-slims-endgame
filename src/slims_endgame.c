@@ -1150,6 +1150,7 @@ static const uint32_t ITEM_ANIM_NTSC[31] = {0x2AF568, 0x2B0020, 0x2B2868, 0x2B4E
 static const uint32_t ITEM_ANIM_NTSC2[31] = {0x2AF5E0, 0x2B0198, 0x2B2960, 0x2B4FA0, 0x2D5BC8, 0x2C7E60, 0x2EECE0, 0x2AE400, 0x2C0D90, 0x2B20B0, 0x2CA360, 0x2C7A68, 0x2B4E18, 0x2BA468, 0x2B6DE0, 0x2C8460, 0x2AFAC0, 0x2B09E8, 0x2CC908, 0x2B23E8, 0x2C2370, 0, 0x2B3C98, 0x2B8398, 0x2AE6E0, 0x2C27E0, 0x2AFC60, 0, 0, 0, 0x2B62E0};
 static const uint32_t ITEM_ANIM_PAL[31] = {0x2AF458, 0x2AFF10, 0x2B2758, 0x2B4D18, 0x2D59C0, 0x2C7C58, 0x2EEAD8, 0x2AE2F8, 0x2C0B88, 0x2B1F28, 0x2CA158, 0x2C7860, 0x2B4C10, 0x2BA260, 0x2B6BD8, 0x2C82D8, 0x2AF8B8, 0x2B07E0, 0x2CC750, 0x2B2230, 0x2C2238, 0, 0x2B3A90, 0x2B8190, 0x2AE4D8, 0x2C25D8, 0x2AFAD8, 0, 0, 0, 0x2B6258};
 static volatile int g_ms_press;
+static int g_ms_let_go = -100; /* 1.0.3: the tick the held Circle was let go for the game */
 static int g_gold_near;
 static void multistar_throw(void);
 static void discs_tick(void);
@@ -1164,6 +1165,23 @@ static int multistar_rooted(void) {
     if (act == 1 || act == 29 || act == 0x83) return 0;
     return st < 2 || st == 12 || (st == 4 && rd8(hero + 0x49Cu));
 }
+/* 1.0.3: the Platinum Multi-Star in hand in play; its gun (class 2806 / 2169) ready to throw (state 1, no cooldown) */
+static int multistar_in_hand(void) {
+    return D && (int32_t)rd32(R(D->game_mode)) == 0 && (g_effective & ~g_fx_off & bit(22)) && (int32_t)rd32(D->hero + 0x1248u) == 22 &&
+           !rd32(D->hero + 0x1500u);
+}
+static uint32_t moby_base(void);
+static uint32_t moby_end(void);
+static int live(uint32_t m);
+static int multistar_ready(void) {
+    uint32_t m, end = moby_end(), ctx;
+    for (m = moby_base(); in_ram(m) && m + 0x100u <= end; m += 0x100u)
+        if (live(m) && (rd16(m + 0xAA) == 2806 || rd16(m + 0xAA) == 2169)) {
+            ctx = rd32(m + 0x68);
+            return in_ram(ctx) && rd8(m + 0x20) == 1 && rdf(ctx + 0xC) == 0.0f && (int32_t)rd32(D->ammo + 4u * 22u) > 0;
+        }
+    return 0;
+}
 static void maktar_pad(uint8_t* report, int size);
 static void rs_pad(const uint8_t* report);
 /* 1.0.2 (testers: the Platinum Multi-Star wouldn't throw on the move for one player): Dead Aim (rac2-dead-aim) turns the
@@ -1177,9 +1195,14 @@ static void pad(void* user, int port, uint8_t* report, int size) {
     /* the buttons are report[0..1], a clear bit held (SDK native-c.md: Cross is report[1] 0x40) */
     g_tri_down = !(report[1] & TRIANGLE);
     if (!(report[1] & 0x20)) {
-        if (g_circle_at != g_now - 1 && g_circle_at != g_now && multistar_rooted()) g_ms_press = 12; /* a new press, kept 12 ticks */
+        int held = g_circle_at == g_now - 1 || g_circle_at == g_now;
+        if (!held && multistar_rooted()) g_ms_press = 12; /* a new press, kept 12 ticks */
+        else if (held && multistar_rooted() && g_ms_press < 2) g_ms_press = 2; /* 1.0.3: held, thrown again as it's ready */
         g_circle_at = g_now; /* Circle down: the bot's detonate (held 0x20) */
         if (multistar_rooted()) report[1] |= 0x20; /* the game doesn't see it: no rooted throw */
+        /* 1.0.3 (the user): Platinum Multi-Star held where the game throws (standing, in the air): let go for a tick
+         * once it's ready again, so the game sees a new press and throws at its own rate */
+        else if (held && multistar_in_hand() && g_ms_let_go != g_now - 1 && multistar_ready()) report[1] |= 0x20, g_ms_let_go = g_now;
     }
     if (g_pv_near && g_tri_down) report[1] |= TRIANGLE; /* the game doesn't see it: no quick select */
     if (g_gold_near && g_tri_down) report[1] |= TRIANGLE; /* the same at a Gold weapon's display */
@@ -3300,15 +3323,18 @@ static void tankbot_tick(void) {
 }
 
 /* Megarocket Cannon: its rockets' blast (homing_shot_spawn_explosion L00_003AC8E8) reaches 3 or 4
- * units (constants in its code) at the record's +0x74 damage. Platinum: two ticks after each one,
- * every enemy within 10 units the blast didn't reach takes that same damage (NG++'s tier on top). */
+ * units (constants in its code) at the record's +0x74 damage (0 on the Mega and Ultra rows: only the rocket's own hit
+ * hurts). Platinum: two ticks after each one, every enemy within 10 units the rocket didn't hit takes that damage,
+ * or the rocket's (+0x70) where the blast has none (the tier's on top). */
 #define RINGS 8
 static float g_ring[RINGS][4]; /* x y z, the tick it goes off */
 static void rings_tick(void) {
     int i;
     for (i = 0; i < RINGS; i++) {
         uint32_t m, end = moby_end(), rec = g_record ? g_record(g_mod, 27) : 0;
-        float d = in_ram(rec) ? rdf(rec + 0x74) : 0.0f;
+        /* 1.0.3: the blast's damage (+0x74), else the rocket's own (+0x70): the Mega and Ultra rows have no
+         * blast damage (0), so the ring hurt nothing past the Megarocket Cannon's first version */
+        float d = in_ram(rec) ? (rdf(rec + 0x74) > 0.0f ? rdf(rec + 0x74) : rdf(rec + 0x70)) : 0.0f;
         if (g_ring[i][3] == 0.0f || (int)g_ring[i][3] > g_now) continue;
         g_ring[i][3] = 0.0f;
         if (!(d > 0.0f && d < 100000.0f)) continue;

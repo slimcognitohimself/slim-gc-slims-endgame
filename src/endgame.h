@@ -176,7 +176,9 @@ static void xp_shape(int cls, int64_t* h, int64_t* w, int item) {
         /* 0.0.74 (the user, 20 Dec): the slow five 35% less than standard below Hyper (V1 to Ultra), and
          * Hardcore's cut added to it, not multiplied: Casual 65%, Hardcore 100 - 35 - 40 = 25% */
         if (g_xp_slow && !last_version(i) && (i == 30 || i == 42 || i == 26 || i == 23 || i == 29)) pct -= 35;
-        if (g_mode == 2 && !giant_clank()) pct -= tiered(i) && last_version(i) && xp_step(g_tier[i]) ? 20 : 40;
+        /* 1.0.3 (the user: XP far slower at Platinum Mega than at Hyper): a Platinum (or Gold) weapon takes Hardcore's
+         * tier cut, 20%, at every version; other weapons 40% below their tiers, as before */
+        if (g_mode == 2 && !giant_clank()) pct -= (tiered(i) && last_version(i) && xp_step(g_tier[i])) || (g_platinum & bit(i)) ? 20 : 40;
         if (g_xp_barlow && g_level == 4) w[i] = share(w[i], 85, 100);
         w[i] = share(w[i], pct, 100);
     }
