@@ -497,8 +497,10 @@ static void tiers_xp(void) {
         if (goal > 0) ngpp_feed(item, exp + 4u * (uint32_t)item, goal); /* 0.0.61: NG++'s XP kept for it */
         if (goal <= 0 || ((int32_t)rd32(exp + 4u * (uint32_t)item) >> 5) < goal) continue;
         /* 0.0.63: only in hand, when he can play the level-up (its animation, sound and line, the user: a
-         * tier reached out of hand, as by a refunded NG++ pool, had none); it waits until then */
-        if (item != held || !rd32(D->hero + 0x340u)) continue;
+         * tier reached out of hand, as by a refunded NG++ pool, had none); it waits until then. 1.0.3: never for
+         * the Clank Shocker, which is never in his hand (Clank fires it), so it stayed at Hyper with a full bar:
+         * its tiers come at once, with the game's banner and message */
+        if (item != 9 && (item != held || !rd32(D->hero + 0x340u))) continue;
         g_tier[item] = (uint8_t)(t + 1);
         wr32(exp + 4u * (uint32_t)item, 0);
         tier_ammo(item);
