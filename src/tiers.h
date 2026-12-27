@@ -83,6 +83,7 @@ static int tiered(int item) { return item > 0 && item < ITEM_COUNT && g_tier[ite
 /* The tier's damage (k: 0 Hyper ... 14 Singularity), as the game's hit should carry it. 0.0.64: the Platinum
  * Vaporizer's +25% is gone (the user: moved into its Hyper tier as flat damage), so its tiers carry what they
  * landed with it (counted from its Platinum figure, 100) as their own; then the compounding 10% a tier. */
+#define WALLOPER_HYPER 60.0f
 static void tier_damage(int w, int k, float* d, float* s) {
     const tier_row* t = TW[w].t;
     float pf = TW[w].item == 23 ? 1.25f : 1.0f, bd = BASE[w][0] * pf, bs = BASE[w][1] * pf;
@@ -101,6 +102,15 @@ static void tier_damage(int w, int k, float* d, float* s) {
         *d = x, *s = y;
     }
     if (t[k].kind == 1 || t[k].kind == 2) *d *= COMPOUND[k], *s *= COMPOUND[k];
+    if (TW[w].item == 53) { /* 1.0.3 (the user, 28 Dec): the Walloper's Hyper is 60, each tier on adds its step
+                             * (a% of 60, rounded up) and 10% more, compounding, from there (Seraph x1.1 ...) */
+        float x = WALLOPER_HYPER;
+        for (j = 1; j <= k; j++) {
+            x += WALLOPER_HYPER * (float)t[j].a / 100.0f;
+            if (x != (float)(int)x) x = (float)((int)x + 1);
+        }
+        *d = k ? x * COMPOUND[k - 1] : x, *s = 0.0f;
+    }
 }
 static void tier_name(int item, char* b, int max) {
     int w = tw_of(item), n = 0, t = g_tier[item];
