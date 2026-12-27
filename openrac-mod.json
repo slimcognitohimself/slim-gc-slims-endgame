@@ -50,10 +50,10 @@
     },
     {
       "key": "raritanium_x3",
-      "name": "Raritanium x3 on Tabora and Grelbin",
+      "name": "More Raritanium on Tabora and Grelbin",
       "type": "bool",
       "default": true,
-      "description": "Each raritanium the Mining Vehicle mines on Tabora and Grelbin is 3x the value."
+      "description": "Each raritanium the Mining Vehicle mines on Tabora and Grelbin is worth 1 to 6 (about 3 on average); the higher, the rarer."
     },
     {
       "key": "mining_vehicle",

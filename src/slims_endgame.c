@@ -1577,12 +1577,36 @@ static void formats(int patch) {
 
 static int mod_bit(int item, int bit_) { return (rd8(D->mods + (uint32_t)item) >> bit_) & 1; }
 
+/* 1.0.5 (noon's suggestion, the user): the shop's price lines (shop_draw_upgrade_price_lines) draw icon 0xEAA2's
+ * frame 0, the Platinum Bolt; frame 3 is the raritanium the Ship Shack and the mining HUD show. While the shop
+ * shows, frame 0's entry in the HUD's frame table (GetIconFrame: the icon table's row for 0xEAA2, {id, frames,
+ * first}, then the frame pairs at first + frame) is frame 3's, put back as it closes. */
+static uint32_t g_rar_icon_at, g_rar_icon_was;
+static void shop_icon(int on) {
+    em_tab t;
+    uint32_t e;
+    int i;
+    if (on && !g_rar_icon_at) {
+        if (!em_tables(&t) || !in_ram(t.elt) || !in_ram(t.pairs)) return;
+        for (i = 0, e = t.elt; i < 4096 && rd16(e) != 0xFFFFu && rd16(e) != 0xEAA2u; i++, e += 8u) {}
+        if (rd16(e) != 0xEAA2u || rd16(e + 2u) < 4u) return;
+        g_rar_icon_at = t.pairs + 4u * (uint32_t)rd16(e + 4u);
+        if (!in_ram(g_rar_icon_at + 12u)) { g_rar_icon_at = 0; return; }
+        g_rar_icon_was = rd32(g_rar_icon_at);
+        wr32(g_rar_icon_at, rd32(g_rar_icon_at + 12u));
+    } else if (!on && g_rar_icon_at) {
+        wr32(g_rar_icon_at, g_rar_icon_was);
+        g_rar_icon_at = 0;
+    }
+}
+
 static void shop(void) {
     uint32_t v = R(D->vendor);
     int open = (int32_t)rd32(R(D->game_mode)) == 5 && (int32_t)rd32(v + 0x50) == 1;
     int count, state, cursor, i;
     if (!open) {
         if (g_shop) formats(0);
+        shop_icon(0);
         g_shop = 0;
         g_hold = -1;
         return;
@@ -1592,6 +1616,7 @@ static void shop(void) {
         g_shop = 1;
         formats(1);
     }
+    shop_icon(1);
     count = (int32_t)rd32(v + 0x740);
     state = (int32_t)rd32(v + 0x84);
     cursor = (int32_t)rd32(v + 0x80);
@@ -1657,6 +1682,9 @@ static openrac_gaddr shop_text(int32_t id, uint32_t original) {
         } else {
             put_number(buf, &n, raritanium_now());
         }
+        /* 1.0.5: with the raritanium icon after it (shop_icon), the number alone ("You've got: 106"), so four or
+         * five figures fit the box; the word as before where the icon couldn't be swapped */
+        if (g_rar_icon_at) { buf[n] = 0; return (openrac_gaddr)g_guest_text(g_mod, buf); }
         n = sappend(buf, n, sizeof buf, " ");
     }
     for (c = "Raritanium"; *c; c++) buf[n++] = *c;
@@ -1680,12 +1708,26 @@ static int mining_level(void) {
  * bolts) as a crystal runs out; what it added is tripled. 0.7.2-0.0.90 watched the count each tick on those levels,
  * forgetting it at each load and save. */
 static openrac_rac2_Moby_CrystalPickup_Update g_crystal_original;
+/* 1.0.5 (noon's suggestion, the user): each raritanium mined is worth 1 to 6, the higher the rarer (in 100:
+ * 22, 21, 19, 16, 13, 9; about 3 on average, as the x3 was) */
+static int rar_roll(uint32_t m) {
+    static uint32_t r = 0x9E3779B9u;
+    static const uint8_t W[6] = {22, 21, 19, 16, 13, 9};
+    int k, v;
+    r ^= m + (uint32_t)g_now * 0x85EBCA6Bu, r ^= r << 13, r ^= r >> 17, r ^= r << 5;
+    v = (int)(r % 100u);
+    for (k = 0; k < 5 && v >= W[k]; k++) v -= W[k];
+    return k + 1;
+}
 static void crystal_update(uint32_t m) {
     uint32_t at = R(D->progress) + 4u;
-    int32_t was = (int32_t)rd32(at), now;
+    int32_t was = (int32_t)rd32(at), now, add = 0, k;
     g_crystal_original(m);
     now = (int32_t)rd32(at);
-    if (S.rar && now > was && now - was <= 5) wr32(at, (uint32_t)(now + 2 * (now - was)));
+    if (S.rar && now > was && now - was <= 5) {
+        for (k = 0; k < now - was; k++) add += rar_roll(m);
+        wr32(at, (uint32_t)(was + add));
+    }
 }
 
 /* The level's three max-health floats (8, 8, 200) find the vehicle's data; its top speed (80) is the

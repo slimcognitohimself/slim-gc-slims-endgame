@@ -182,7 +182,12 @@ static void hud_tick(void) {
             notice(1, D->prompt_text, 1);
         }
     }
-    if (g_level == GOLD_LEVEL && (int32_t)rd32(R(D->game_mode)) != 5 && gold_room()) { /* not over a vendor's screen (0.0.32) */
+    if (playing && mining_level() >= 0 && rd32(D->hero + 0x1830u)) { /* 1.0.5 (noon's suggestion): the count while mining */
+        int m = 0;
+        put_number(line, &m, raritanium_now()), m = sappend(line, m, sizeof line, " Raritanium");
+        line[m] = 0;
+        want = line, a = 1.0f;
+    } else if (g_level == GOLD_LEVEL && (int32_t)rd32(R(D->game_mode)) != 5 && gold_room()) { /* not over a vendor's screen (0.0.32) */
         int n = (int)((g_platinum >> GOLD_BIT) & 0x1F), c = 0, m = 0;
         while (n) c += n & 1, n >>= 1;
         put_int(line, &m, c), m = sappend(line, m, sizeof line, "/5 Gold Bolts");

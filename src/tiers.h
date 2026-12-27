@@ -30,10 +30,10 @@ static const char* const TIER_WORD[TIERS] = {"Hyper", "Seraph", "Quantum", "Expe
 static const float COMPOUND[TIERS] = {1.1f, 1.21f, 1.331f, 1.4641f, 1.61051f, 1.771561f, 1.9487171f, 2.14358881f,
                                       2.357947691f, 2.5937424601f, 2.85311670611f, 3.138428376721f, 3.4522712143931f,
                                       3.79749833583241f, 4.177248169415651f};
-/* 0.0.64 (the user, 17 Dec): the highest tier a weapon can reach by XP in a run: Carbonox II until Challenge Mode 5,
+/* 0.0.64-1.0.4 (the user, 17 Dec): the highest tier a weapon can reach by XP in a run: Carbonox II until Challenge Mode 5,
  * then one more each run (Carbonox III in CM5 ... Singularity from CM13). At it, its XP bar is held. */
 static int cycle(void);
-static int tier_cap(void) { int c = cycle(), t = c < 5 ? 6 : 2 + c; return t > TIERS ? TIERS : t; }
+static int tier_cap(void) { return TIERS; } /* 1.0.5 (the user, 28 Dec): no cap by run; the purchases keep theirs (tier_for_sale) */
 /* Each weapon's row at the tiers' start: direct, splash, max ammo (exe table rows 80 ... 72, all discs) */
 static const float BASE[TIER_WEAPONS][3] = {
     {8, 0, 500}, {0, 250, 30}, {8, 0, 70}, {24, 0, 50}, {80, 0, 20}, {18, 0, 50}, {40, 0, 60}, {8, 50, 40},
