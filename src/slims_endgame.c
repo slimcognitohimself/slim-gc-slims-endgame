@@ -717,8 +717,8 @@ static int wheel_draw(uint32_t e, uint32_t name, int ammo) {
     texture_fn texture = (texture_fn)g_api->function_at(D->font[0]);
     measure_fn measure = (measure_fn)g_api->function_at(D->font[1]);
     print_scaled_fn print = (print_scaled_fn)g_api->function_at(D->font[2]);
-    int x, y, w, h, flags, i, n = 0, len[3] = {0, 0, 0};
-    uint32_t start[3] = {0, 0, 0};
+    int x, y, w, h, flags, i, n = 0, len[4] = {0, 0, 0, 0};
+    uint32_t start[4] = {0, 0, 0, 0};
     float fade, sel, mid, step = 16.0f * WHEEL_SCALE;
     uint64_t colour, font;
     uint32_t glyphs = font_glyphs(); /* the small font's table */
@@ -762,6 +762,11 @@ static int wheel_draw(uint32_t e, uint32_t name, int ammo) {
             while (rd8(q) == ' ') q++;
             start[n] = q;
             for (len[n] = 0; rd8(q + (uint32_t)len[n]); len[n]++) {}
+            /* 1.0.3 (the user, for Jordo24's cut-off "Bl"): "Black Sheepinator" on two lines once prefixed */
+            if (len[n] > 6 && rd8(q) == 'B' && rd8(q + 1) == 'l' && rd8(q + 2) == 'a' && rd8(q + 3) == 'c' &&
+                rd8(q + 4) == 'k' && rd8(q + 5) == ' ' && rd8(q + 6) == 'S') {
+                start[n + 1] = q + 6, len[n + 1] = len[n] - 6, len[n] = 5, n++;
+            }
             if (len[n]) n++;
         }
     }
