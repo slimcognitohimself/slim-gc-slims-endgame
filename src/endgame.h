@@ -181,6 +181,12 @@ static void xp_shape(int cls, int64_t* h, int64_t* w, int item) {
         if (g_mode == 2 && !giant_clank()) pct -= (tiered(i) && last_version(i) && xp_step(g_tier[i])) || (g_platinum & bit(i)) ? 20 : 40;
         if (g_xp_barlow && g_level == 4) w[i] = share(w[i], 85, 100);
         w[i] = share(w[i], pct, 100);
+        /* 1.0.3 (the user, 27 Dec): below Ultra, a kill's weapon XP x the square root of the enemy health this run
+         * puts on, counted from the first playthrough's (Hardcore's own x1.5 stays a cut): Casual CM2 x2, CM3 x2.45 */
+        if (!last_version(i) && !giant_clank()) { /* a held run (figure 1) gets none */
+            float more = figure(0) / CURVES[g_mode == 2][0].run[0];
+            if (more > 1.0f) w[i] = (int64_t)((float)w[i] * sqrtf_(more) + 0.5f);
+        }
     }
     if (*h > 0) {
         if (g_xp_barlow && g_level == 4) *h = share(*h, 85, 100);
