@@ -7,9 +7,15 @@
  * new game (or a new Challenge Mode run) to the Mutant Protopet, carried with the save as it saves, back
  * with it as it loads. A save the book has no record for (made before 0.0.84) counts from its load
  * ("part way through" on the screen).
- *   deaths: hero +0x24CC (Ratchet's, Clank's, the ship's and Giant Clank's health: L05's trigger reads the
- *     ship's there) going from above 0 to 0 or below. Hypnomatic bots, Spiderbots, Tankbots and Visibombs
- *     never take it; the hoverbike races (Barlow 4, Joba 11, his vehicle at hero +0x1830) aren't counted.
+ *   deaths (1.0.5): the game's own count, g_deaths_by_level[level] (hero_record_death: every death the game
+ *     respawns him from: health gone as Ratchet, Clank or Giant Clank, the ship's crash, falls below the
+ *     level, lava, quicksand, electricity, drowning, the arenas' floors, kill zones), one up in the level he
+ *     is on. Not counted: the hoverbike (Barlow 4, Joba 11, his vehicle at hero +0x1830), the Hypnomatic's bot
+ *     (hero +0x22B4 4), and void-outs: a slide that never ends (HERO_STATE_SLIP / CLANK_SLIP / the bot's,
+ *     0x76 / 0x4E / 0x94, the game kills him after 301 frames of it). Spiderbots, Tankbots, Visibombs and the
+ *     Electrolyser / Infiltrator never call it. Each death is written at once under the loaded save's clock
+ *     (rs_keep_deaths), so loading that save again keeps it. (To 1.0.4: hero +0x24CC going to 0, which missed
+ *     every death that leaves health, as falls, lava and drowning do, and a reload lost those since the save.)
  *   damage taken: that health's drops, and what the health past 80 gave back (overhealth.h).
  *   damage dealt: each hit an enemy reads (Moby_GetHitMessage, +0x2C), before the difficulty divides it;
  *     put down to the weapon read_hit finds (item_of_source) when Ratchet is himself (hero +0x22B4 0, not
@@ -44,6 +50,7 @@ static uint8_t g_rs_book[RS_MAX][8 + sizeof(rs_t)];
 static int g_rs_n = -1, g_rs_played;
 static const uint32_t RS_MENU[3] = {0x264630u, 0x2645F0u, 0x2643B0u};  /* g_item_menu_table: 64 x {ids[4], name, value, ...} 24 bytes */
 static const uint32_t RS_KILLS[3] = {0x188510u, 0x188510u, 0x188590u}; /* g_kill_event_counts: 64 x {kills, events} */
+static const uint32_t RS_DEATHS[3] = {0x13A148u, 0x13A148u, 0x13A1C8u}; /* g_deaths_by_level: s32 per level (hero_record_death) */
 #define RS_DISC ((int)(D - DISCS))
 #define RS_SHIP 61
 #define RS_GIANT 62
@@ -78,7 +85,7 @@ static void rs_fresh(int partial) {
     if (partial) rs_kills_now(g_rs.kills0);
 }
 static int g_rs_base = 0; /* the counts below are this tick's baseline (0: taken afresh next tick) */
-static int32_t g_rs_bolts, g_rs_rar, g_rs_hp = -1;
+static int32_t g_rs_bolts, g_rs_rar, g_rs_hp = -1, g_rs_gdeaths = -1;
 static uint8_t g_won, g_card_before, g_card_tags, g_cg_pending;
 static int g_card_dirty = 1, g_card_at, g_cg_n;
 static int rs_unbroken(void) { return !(g_rs.flags & 1) && g_rs.deaths == 0; }
@@ -95,7 +102,7 @@ static void rs_award(void) { /* tiers_clock's case 3, after the last run's recor
 static void rs_clock(int how, const uint8_t* clock, int zero) {
     int i, k;
     if (g_rs_n < 0) rs_file(0);
-    g_rs_base = 0, g_rs_hp = -1, g_card_dirty = 1, g_card_at = 120;
+    g_rs_base = 0, g_rs_hp = -1, g_rs_gdeaths = -1, g_card_dirty = 1, g_card_at = 120;
     if (how == 0) rs_fresh(0), g_rs_played = 0;
     else if (how == 1) {
         for (i = g_rs_n - 1; i >= 0; i--) {
@@ -372,8 +379,31 @@ static uint32_t rs_find(int cls, uint32_t owner) {
         if (live(m) && rd16(m + 0xAA) == cls && (!owner || rd32(m + 0xB8) == owner)) return m;
     return 0;
 }
+/* 1.0.5: the death into the loaded save's record now (its clock, as rs_clock finds it on a load), so loading
+ * that save again brings it back; a save with no record yet gets this run's whole record. */
+static void rs_keep_deaths(void) {
+    uint8_t clock[8];
+    int i, k, zero = 1;
+    for (k = 0; k < 8; k++) zero &= (clock[k] = rd8(D->clock + (uint32_t)k)) == 0;
+    if (zero) return; /* a new game not saved yet: kept with its first save */
+    if (g_rs_n < 0) rs_file(0);
+    for (i = g_rs_n - 1; i >= 0; i--) {
+        for (k = 0; k < 8 && g_rs_book[i][k] == clock[k]; k++) {}
+        if (k == 8) break;
+    }
+    if (i < 0) { rs_clock(2, clock, 0); return; }
+    {
+        rs_t r;
+        copy_bytes(&r, g_rs_book[i] + 8, sizeof r);
+        if (r.deaths >= g_rs.deaths) return;
+        r.deaths = g_rs.deaths;
+        copy_bytes(g_rs_book[i] + 8, &r, sizeof r);
+    }
+    rs_file(1);
+}
 static void rs_death(void) {
     g_rs.deaths++;
+    rs_keep_deaths();
     log_("death counted", 0);
     if (g_mode == 2 && g_deathless == 1) {
         g_deathless = 2;
@@ -391,7 +421,7 @@ static void rs_tick(void) {
     }
     if (g_level < 0) { g_rs_level = g_level; return; }
     mode = (int32_t)rd32(R(D->game_mode));
-    if (g_rs_level != g_level) g_rs_level = g_level, g_rs_visit++, g_rs_settle = 30, g_rs_base = 0, g_rs_hp = -1, g_rs_wrench = 0, g_rs_arena = 0, g_rs_arena_st = -1;
+    if (g_rs_level != g_level) g_rs_level = g_level, g_rs_visit++, g_rs_settle = 30, g_rs_base = 0, g_rs_hp = -1, g_rs_gdeaths = -1, g_rs_wrench = 0, g_rs_arena = 0, g_rs_arena_st = -1;
     if (g_rs_settle > 0) { g_rs_settle--; return; }
     if (mode == 0 && in_ram(hero_moby())) g_rs_played = 1;
     /* bolts and raritanium */
@@ -407,14 +437,21 @@ static void rs_tick(void) {
     /* health: damage and deaths */
     hp = (int32_t)rd32(D->hero + 0x24CCu);
     if (hp < -100000 || hp > 100000) hp = g_rs_hp;
-    if (g_rs_hp >= 0 && hp < g_rs_hp) {
-        g_rs.taken += (uint32_t)(g_rs_hp - (hp > 0 ? hp : 0));
-        if (g_rs_hp > 0 && hp <= 0) {
-            uint32_t v = rd32(D->hero + 0x1830u);
-            if (!((g_level == 4 || g_level == 11) && live(v))) rs_death();
-        }
-    }
+    if (g_rs_hp >= 0 && hp < g_rs_hp) g_rs.taken += (uint32_t)(g_rs_hp - (hp > 0 ? hp : 0));
     g_rs_hp = hp;
+    if (g_level < 32) { /* the game's death count for this level (see the top) */
+        int32_t d = (int32_t)rd32(RS_DEATHS[RS_DISC] + 4u * (uint32_t)g_level);
+        if (d < 0 || d > 1000000) d = g_rs_gdeaths;
+        if (g_rs_gdeaths >= 0 && d == g_rs_gdeaths + 1) {
+            int st = (int32_t)rd32(D->hero + 0x2294u), who = rd8(D->hero + 0x22B4u);
+            uint32_t v = rd32(D->hero + 0x1830u);
+            if (st == 0x76 || st == 0x4E || st == 0x94) log_("death not counted: a void-out (stuck sliding)", 0);
+            else if (who == 4) log_("death not counted: the Hypnomatic's bot", 0);
+            else if ((g_level == 4 || g_level == 11) && live(v)) log_("death not counted: the hoverbike", 0);
+            else rs_death();
+        }
+        g_rs_gdeaths = d;
+    }
     /* the wrench's swings */
     if (!g_rs_wrench || !live(g_rs_wrench) || rd16(g_rs_wrench + 0xAA) != 71 || rd32(g_rs_wrench + 0xB8) != hero_moby()) {
         g_rs_wrench = 0;
@@ -476,5 +513,70 @@ static void rs_tick(void) {
         g_prompt_kind = 5, g_prompt_on = 1, g_pick = 0, g_prompt_w = 0, g_prompt_at = g_now;
         pause_sound();
         log_(dl ? "rewards: Deathless Beaten congratulated" : "rewards: Hardcore Beaten congratulated", 0);
+    }
+}
+
+/* --- the pause menu's Specials page (1.0.5; OpenRAC's 1.43 interface: ui_specials_item, OPENRAC_UI_LIST) ----
+ * "Slim's Endgame" under the game's own Specials items (OpenRAC's "Mods" row when other mods add theirs): the
+ * deaths of the game in play and of each save on the memory card, as their records keep them (the slot's save
+ * holds its clock; the record under it). Read as the page opens. */
+static int g_rs_page = -1;
+static char g_rs_val[5][32];
+static const char* g_rs_choice[5];
+static openrac_ui_item g_rs_items[5];
+static void rs_deaths_text(char* b, uint32_t deaths, int part) {
+    int n = 0;
+    put_int_(b, 32, &n, (int)deaths);
+    n = sappend(b, n, 32, deaths == 1 ? " death" : " deaths");
+    if (part) n = sappend(b, n, 32, " (part way)");
+    b[n] = 0;
+}
+static void rs_page_fill(void) {
+    static const char* const LABEL[5] = {"This game", "Save 1", "Save 2", "Save 3", "Save 4"};
+    openrac_ui_content c;
+    int s, k, i;
+    if (g_rs_n < 0) rs_file(0);
+    rs_deaths_text(g_rs_val[0], g_rs.deaths, (int)(g_rs.flags & 1u));
+    for (s = 0; s < 4; s++) {
+        size_t n = g_api->save_read ? g_api->save_read(s, g_hc_save, sizeof g_hc_save) : 0, a;
+        int found = -1;
+        if (n > sizeof g_hc_save) n = 0;
+        for (k = 0; k < g_rs_n && n; k++) {
+            const uint8_t* c8 = g_rs_book[k];
+            for (i = 0; i < 8 && !c8[i]; i++) {}
+            if (i == 8) continue;
+            for (a = 0; a + 8 <= n; a++) {
+                for (i = 0; i < 8 && g_hc_save[a + (size_t)i] == c8[i]; i++) {}
+                if (i == 8) { found = k; break; }
+            }
+        }
+        if (!n) copy_bytes(g_rs_val[s + 1], "Empty", 6);
+        else if (found < 0) copy_bytes(g_rs_val[s + 1], "Not counted", 12);
+        else {
+            rs_t r;
+            copy_bytes(&r, g_rs_book[found] + 8, sizeof r);
+            rs_deaths_text(g_rs_val[s + 1], r.deaths, (int)(r.flags & 1u));
+        }
+    }
+    for (k = 0; k < 5; k++) {
+        g_rs_choice[k] = g_rs_val[k];
+        g_rs_items[k].kind = OPENRAC_UI_CHOICE, g_rs_items[k].flags = 0, g_rs_items[k].label = LABEL[k];
+        g_rs_items[k].choices = &g_rs_choice[k], g_rs_items[k].choice_count = 1, g_rs_items[k].choice = 0;
+    }
+    c.size = sizeof c, c.title = "Slim's Endgame: Deaths", c.items = g_rs_items, c.item_count = 5, c.footer = 0, c.footer_count = 0;
+    g_api->ui_set(g_mod, g_rs_page, &c);
+}
+static void rs_page_fn(void* user, int page, const openrac_ui_event* e) {
+    (void)user, (void)page;
+    if (e && e->kind == OPENRAC_UI_SHOW) rs_page_fill();
+}
+static void rs_page_make(const openrac_api* api) { /* from openrac_mod_load */
+    typedef int (*specials_fn)(openrac_mod*, const char*, int);
+    specials_fn add = (specials_fn)entry(api, (uint32_t)offsetof(openrac_api, ui_specials_item), 43);
+    if (!add || !api->ui_page || !api->ui_set) return; /* an OpenRAC before 1.43: no page */
+    g_rs_page = api->ui_page(g_mod, OPENRAC_UI_LIST, rs_page_fn, 0);
+    if (g_rs_page < 0 || add(g_mod, "Slim's Endgame", g_rs_page) != OPENRAC_HOOK_OK) {
+        g_rs_page = -1;
+        log_("the Specials page could not be added", 0);
     }
 }

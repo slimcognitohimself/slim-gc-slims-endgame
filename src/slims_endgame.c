@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.5"
+#define SE_VERSION "1.0.6"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -1820,6 +1820,14 @@ static uint32_t get_hit(uint32_t moby, uint32_t mask, int32_t keep) {
         last = hit, last_tick = g_now;
         return 0;
     }
+    /* 1.0.5 (a tester: 10+ Hyper Walloper hits for a CM3 Mutant Firefly): the game's punch never reads the
+     * weapon table, it carries 3 at every version (hero_update_state_machine, HERO_STATE_WALLOPER_ATTACK:
+     * make_hit_descriptor(.., hero, 0x30000, 3.0f, ..), source class the glove's, 180), so the tiers'
+     * damage written to its row did nothing. A tiered Walloper's punch now carries its row's figure (the
+     * tier's), before the difficulty's division. */
+    if (hit && moby != rd32(D->hero + 0x2290u) && tiered(53) && rd32(hit + 0x20) == rd32(D->hero + 0x2290u) &&
+        rd16(hit + 0x2A) == 180 && (rd32(hit + 0x24) & 0x30000u) == 0x30000u && rdf(hit + 0x2C) == 3.0f)
+        wrf(hit + 0x2C, rdf(row_of(53) + 0x70));
     if (hit && moby != rd32(D->hero + 0x2290u)) rs_hit(moby, hit), hit_divide(moby, hit), read_hit(moby, hit), stun_read(moby, hit), ryno_read(moby, hit);
     /* Tesla Barrier: the hits Ratchet reads while a Platinum one is up (+0x2C their damage) */
     if (hit && g_barrier && moby == rd32(D->hero + 0x2290u) && (g_effective & ~g_fx_off & bit(45))) {
@@ -1996,9 +2004,34 @@ static int g_posting; /* the mod's own hits: no effects from them */
  *   the animation on the torso it no longer had (moby 0: anim_start_blended wrote 1.0f over address
  *   0x48, then read through it). */
 static uint32_t ryno_info(uint32_t m);
+/* 1.0.5: whose the mod's later hits were, for the kill's XP. They come from Ratchet himself (the source the hit
+ * names), and the game puts a kill down to its last hitter's weapon (moby_get_kind_slot, as the hit is read:
+ * the TargetInfo's +0x17), which for Ratchet is none (0xFF): so a kill a Platinum or Gold effect finished gave
+ * its weapon no XP at all (SetDeathBits pays weapon XP only for a kind below 0xFF). record_death names it. */
+#define POSTED 32
+static uint32_t g_posted[POSTED][3]; /* victim, item, tick */
+static int g_posted_next;
+static void posted_note(uint32_t victim, int item) {
+    int i;
+    for (i = 0; i < POSTED && g_posted[i][0] != victim; i++) {}
+    if (i == POSTED) i = g_posted_next++ % POSTED;
+    g_posted[i][0] = victim, g_posted[i][1] = (uint32_t)item, g_posted[i][2] = (uint32_t)g_now;
+}
+static void posted_credit(uint32_t moby) { /* before the game's SetDeathBits */
+    uint32_t info = ryno_info(moby);
+    int i;
+    if (!info || rd8(info + 0x17) != 0xFF || rd32(info + 0x18) != hero_moby()) return;
+    for (i = 0; i < POSTED; i++)
+        if (g_posted[i][0] == moby && g_now - (int)g_posted[i][2] <= 300 && g_posted[i][1] < 64u) {
+            wr8(info + 0x17, (uint8_t)g_posted[i][1]);
+            g_posted[i][0] = 0;
+            return;
+        }
+}
 static void post_later(int item, uint32_t victim, float damage) {
     openrac_gaddr saved = 0, room;
     uint32_t k;
+    int own = item;
     if (!(g_have_req & bit(item))) { /* none of its own yet: any weapon's will do as a form */
         int k2;
         for (k2 = 0; k2 < 64 && !(g_have_req & bit(k2)); k2++) {}
@@ -2014,6 +2047,7 @@ static void post_later(int item, uint32_t victim, float damage) {
     post_scaled(victim, room);
     g_posting--;
     g_api->stack_pop(saved);
+    posted_note(victim, own);
 }
 static float req_damage(int item) {
     uint32_t k = 0;
@@ -2355,8 +2389,10 @@ static int chance(int percent) {
 #define FIELDS 4
 static float g_field[FIELDS][4]; /* x y z, ticks left */
 /* Mini-Nuke: where it goes off (its blast, class 3078, mini_nuke_blast_create; or its shot's end), an
- * invisible field 40 units round: each second for 4 s every enemy in it takes 10% of the blast's
- * damage (its last hit's, before NG++; else the record's +0x70). */
+ * invisible field as wide as the blast itself: each second for 4 s every enemy in it takes 5% of the blast's
+ * damage (its last hit's, before NG++; else the record's +0x70). 1.0.5 (the user): 6 units, the blast's own
+ * reach (blast_update: coll_process_hit out to (1 - timer/20) x 6 over its 20 ticks), was 40. */
+#define FIELD_RADIUS 6.0f
 static void field_at(const float* p) {
     int i;
     for (i = 0; i < FIELDS; i++) /* the same blast seen twice (its moby and its shot's end) */
@@ -3164,7 +3200,7 @@ static void fx_tick(void) {
     for (i = 0; i < FIELDS; i++) {
         if (g_field[i][3] <= 0.0f) continue;
         g_field[i][3] -= 1.0f;
-        if (((int)g_field[i][3]) % SECOND == 0) burst(42, g_field[i], 40.0f, field_damage(), 0); /* at 1, 2, 3, 4 s */
+        if (((int)g_field[i][3]) % SECOND == 0) burst(42, g_field[i], FIELD_RADIUS, field_damage(), 0); /* at 1, 2, 3, 4 s */
     }
 }
 
@@ -3675,6 +3711,7 @@ static void record_death(uint32_t moby, int32_t flags, int32_t arg) {
     for (i = 0; i < LAST; i++)
         if (g_last[i][0] == moby) item = (int)g_last[i][1], src = g_last[i][3], g_last[i][0] = 0;
     p[0] = rdf(moby + 0x10); p[1] = rdf(moby + 0x14); p[2] = rdf(moby + 0x18);
+    if (foe) posted_credit(moby); /* 1.0.5: a kill the mod's hit finished: its weapon's */
     xp_before();
     rk_before(moby);
     g_bronze_percent = bronze_percent(moby);
@@ -5383,6 +5420,7 @@ OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod
     if (api->api_minor >= 42 && api->size >= offsetof(openrac_api, on_mods_loaded) + sizeof(void*) && api->on_mods_loaded &&
         api->on_mods_loaded(mod, mods_loaded, 0) == OPENRAC_OK) {}
     else check_order();
+    rs_page_make(api); /* 1.0.5: the deaths on the pause menu's Specials page (OpenRAC 1.43 on) */
     log_(VERSION_LINE, 0);
     log_(D->name, 0);
     return 0;

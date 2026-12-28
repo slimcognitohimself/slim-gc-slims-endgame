@@ -118,7 +118,10 @@ static void rk_before(uint32_t moby) {
     g_rk_expect = RK_TABLE[g_rk_harsh][g_rk_game] * count / 100;
     g_rk_pay = run < g_rk_game ? RK_TABLE[g_rk_harsh][run] * count / 100 : g_rk_expect;
 }
-/* xp_after: the game's weapon XP for the kill (one weapon, the game's amount) raised to this run's */
+/* xp_after: the game's weapon XP for the kill (one weapon, the game's amount) raised to this run's. 1.0.5: the
+ * game adds its catch-up on top (SetDeathBits: reward + (g_player_stats.missed_experience + 49) / 50), so the
+ * weapon's share is the game's reward or more; only the reward part is raised (to 1.0.4 an exact match was
+ * asked, so any catch-up left the kill at the save's count: 10% of its XP for an enemy killed seven times). */
 static void rk_raise(int64_t* w) {
     int i, one = -1;
     if (!g_rk_at || g_rk_pay <= g_rk_expect) return;
@@ -127,7 +130,7 @@ static void rk_raise(int64_t* w) {
             if (one >= 0) return;
             one = i;
         }
-    if (one >= 0 && w[one] == g_rk_expect) w[one] = g_rk_pay;
+    if (one >= 0 && w[one] >= g_rk_expect) w[one] += g_rk_pay - g_rk_expect;
 }
 /* After it: this run's count, when the game counted the kill (its own count stops at 7) */
 static void rk_after(uint32_t moby) {

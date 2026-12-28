@@ -182,7 +182,8 @@ static void hud_tick(void) {
             notice(1, D->prompt_text, 1);
         }
     }
-    if (playing && mining_level() >= 0 && rd32(D->hero + 0x1830u)) { /* 1.0.5 (noon's suggestion): the count while mining */
+    if (playing && mining_level() >= 0 && in_ram(rd32(D->hero + 0x1830u)) && rd16(rd32(D->hero + 0x1830u) + 0xAA) == 0xEEF) {
+        /* 1.0.5 (noon's suggestion): the count while mining; the Mining Vehicle (0xEEF) only, not the glider */
         int m = 0;
         put_number(line, &m, raritanium_now()), m = sappend(line, m, sizeof line, " Raritanium");
         line[m] = 0;

@@ -70,6 +70,9 @@ static int maktar_boss(uint32_t m) {
 /* 0.0.72 (the user, 19 Dec): no difficulty change of any kind in the two Giant Clank sections (Dobbo
  * Orbit 22, Damosel Orbit 23): hits, Ratchet's damage and Hardcore's XP as the game has them */
 static int giant_clank(void) { return g_level == 22 || g_level == 23; }
+/* 1.0.5 (the user, 29 Dec): no damage change either way while he plays as Clank (hero +0x22B4 1, HERO_AS_CLANK): enemies' hits on him and his (and his Gadgetbots') hits on them are
+ * the game's own; read hit by hit, so it is back the moment he is Ratchet again */
+static int clank_section(void) { return D && rd8(D->hero + 0x22B4u) == 1; } /* HERO_AS_CLANK (4: the Hypnomatic's bot) */
 /* The space combat levels: Feltzin, Hrugis, Gorn, Wupash */
 static int space_level(void) { return g_level == 5 || g_level == 10 || g_level == 15 || g_level == 25; }
 /* His side in space: his ship (4031), its parts (equipment_spawn_part_moby's 4305-4325, 4742-4744),
@@ -82,7 +85,7 @@ static int player_side(uint32_t m) {
 }
 static float hit_divisor(uint32_t victim) {
     int hc = g_mode == 2 && !maktar_boss(victim);
-    if (giant_clank()) return 1.0f;
+    if (giant_clank() || clank_section()) return 1.0f;
     if (space_level() && (player_side(victim) || g_power_core)) return 1.0f; /* 0.0.73: the Power Core: the game's own (space.h) */
     if (g_level == 25 && g_mode == 2 && cycle() == 0) return 1.0f; /* 0.0.72: Hardcore's first playthrough: Wupash as the game has it */
     /* 0.0.46: an enemy fed by crystals takes 20% less again for each (crystals.h) */
@@ -126,7 +129,7 @@ static void take_damage(int32_t amount) {
     int32_t whole;
     /* 0.0.46: a crystal-fed enemy's hit 20% more for each crystal (crystals.h) */
     /* 0.0.72: never in the Giant Clank sections or space combat (the user, 19 Dec) */
-    if (amount <= 0 || g_enemy_hit != g_now || giant_clank() || space_level() ||
+    if (amount <= 0 || g_enemy_hit != g_now || giant_clank() || clank_section() || space_level() ||
         (d = figure(1) * crystal_dealt(g_enemy_hit_by)) == 1.0f) {
         g_damage_original(amount);
         return;
