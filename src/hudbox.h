@@ -182,13 +182,11 @@ static void hud_tick(void) {
             notice(1, D->prompt_text, 1);
         }
     }
-    if (playing && mining_level() >= 0 && in_ram(rd32(D->hero + 0x1830u)) && rd16(rd32(D->hero + 0x1830u) + 0xAA) == 0xEEF) {
-        /* 1.0.5 (noon's suggestion): the count while mining; the Mining Vehicle (0xEEF) only, not the glider */
-        int m = 0;
-        put_number(line, &m, raritanium_now()), m = sappend(line, m, sizeof line, " Raritanium");
-        line[m] = 0;
-        want = line, a = 1.0f;
-    } else if (g_level == GOLD_LEVEL && (int32_t)rd32(R(D->game_mode)) != 5 && gold_room()) { /* not over a vendor's screen (0.0.32) */
+    if (rc_tick()) { /* 1.0.6: the Raritanium counter has the line (rcounter.h; was 1.0.5's "<n> Raritanium" line) */
+        shown = 0, shown_a = -1;
+        return;
+    }
+    if (g_level == GOLD_LEVEL && (int32_t)rd32(R(D->game_mode)) != 5 && gold_room()) { /* not over a vendor's screen (0.0.32) */
         int n = (int)((g_platinum >> GOLD_BIT) & 0x1F), c = 0, m = 0;
         while (n) c += n & 1, n >>= 1;
         put_int(line, &m, c), m = sappend(line, m, sizeof line, "/5 Gold Bolts");
@@ -233,7 +231,7 @@ static void overlays(void* user, const openrac_overlay* o) { /* 1.41: the call u
     int playing = o->size < offsetof(openrac_overlay, phase) + sizeof(uint32_t) || o->phase == OPENRAC_OVERLAY_PLAYING;
     if (!under) clash_overlay(o);
     if (!playing) return; /* 0.0.49: menus and scenes are for the warning only */
-    if (under) hud_box(o);
+    if (under) hud_box(o), rc_overlay(o); /* 1.0.6: the Raritanium counter (rcounter.h) */
     else oh_overlay(o); /* 0.0.79: the layers of health past 80 (overhealth.h) */
 }
 

@@ -114,6 +114,18 @@ static void hit_divide(uint32_t moby, uint32_t hit) {
     }
     if (g_div_at[k] == hit && g_div_left[k] == d) return; /* this hit, read again */
     mult = space_scale(moby, hit);
+    /* 1.0.6 (the user): from Challenge Mode 3 the wrench (class 71: every version, Model Swap Framework's Gold
+     * and Platinum ones included, its swing and its throw) hits that much harder as enemies' health has grown
+     * since CM2 (this run's figure over CM2's: Casual CM3 x1.5, CM4 x2.25; Hardcore CM3 x1.4, CM4 x2), so each
+     * wrench keeps its step over the last and none falls behind */
+    if (cycle() >= 3 && !giant_clank() && !clank_section() && (enemy(moby) || is_boss(moby) || maktar_boss(moby))) {
+        uint32_t src = rd32(hit + 0x20);
+        if (in_ram(src) && rd16(src + 0xAA) == 71) {
+            int hc = g_mode == 2 && !maktar_boss(moby);
+            float cm2 = CURVES[hc][0].run[2], now = figure_of(hc, 0);
+            if (cm2 > 0.0f && now > cm2) mult *= now / cm2;
+        }
+    }
     /* 1.0.1 (testers: Tabora's and Grelbin's crystals took 5-6 RYNO hits in CM3 Hardcore; the user: never meant):
      * the difficulty's division is for enemies and bosses only, not crystals, crates or other breakables */
     div = enemy(moby) || is_boss(moby) || maktar_boss(moby) || space_level() ? hit_divisor(moby) : 1.0f;
@@ -470,6 +482,16 @@ static void endgame_tick(void) {
     /* the prompt's 150 frames of play (game mode 0: not paused, no dialog) count from the "Progress is
      * saving" box closing: the game's flag, or a dialog (game mode 4) the mod saw close since */
     if (g_ask && !g_ask_n && g_box_seen) log_("prompt: counting 150 frames of play", 0);
+    /* 1.0.6 (the user: still too early, before the save / load box had closed): the 150 frames are of play with
+     * Ratchet in control only (play_status PLAYING: no scene, the ship's landing included, no menu or dialog), and
+     * any of those on the way starts them again, so the prompt comes 150 frames after the last of them closes */
+    if (g_ask && g_box_seen && g_api->play_status) {
+        openrac_play_status ps;
+        int k;
+        for (k = 0; k < (int)sizeof ps; k++) ((uint8_t*)&ps)[k] = 0;
+        ps.size = sizeof ps;
+        if (g_api->play_status(&ps) == OPENRAC_HOOK_OK && ps.phase != OPENRAC_PLAY_PLAYING) g_ask_n = 0;
+    }
     if (g_ask && g_box_seen && ++g_ask_n >= 150 && !g_prompt_on && !(!g_mode && clock_unknown())) {
         g_ask = 0;
         if (!g_mode || g_asked_ver != se_ver()) {

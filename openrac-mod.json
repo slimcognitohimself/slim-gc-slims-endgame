@@ -56,6 +56,13 @@
       "description": "Each raritanium the Mining Vehicle mines on Tabora and Grelbin is worth 1 to 6 (about 3 on average); the higher, the rarer."
     },
     {
+      "key": "hud_edges",
+      "name": "HUD at the Screen's Edges",
+      "type": "bool",
+      "default": false,
+      "description": "Turn on if OpenRAC's Graphics > HUD is set to Edges: the Mining Vehicle's Raritanium counter then sits by its bars at the screen's edge."
+    },
+    {
       "key": "mining_vehicle",
       "name": "Tanky Raritanium Mining Ship",
       "type": "bool",
