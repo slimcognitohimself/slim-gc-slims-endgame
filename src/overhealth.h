@@ -227,6 +227,7 @@ static void oh_calm_tick(void) { /* the Nanotech Bar's calm_tick */
     } else held = 1, g_oh_have = 0;
     g_oh_calm = held ? 0 : g_oh_calm < 60 ? g_oh_calm + 1 : 60;
 }
+static void oh_refill(void) { if (g_oh_pool < g_oh_max) g_oh_pool = g_oh_max; } /* full again, as the game fills its own */
 static void oh_tick(void) {
     uint32_t res, m, p;
     int k, hp, h = (int32_t)rd32(D->screen + 4u);

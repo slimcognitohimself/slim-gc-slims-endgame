@@ -436,7 +436,10 @@ static void rs_tick(void) {
         if (!g_rs_arena || !live(g_rs_arena) || rd16(g_rs_arena + 0xAA) != cls) g_rs_arena = rs_find(cls, 0), g_rs_arena_st = -1;
         if (g_rs_arena) {
             int st = rd8(g_rs_arena + 0x20);
-            if (st == 8 && g_rs_arena_st >= 0 && g_rs_arena_st != 8) g_rs.rounds++;
+            if (st == 8 && g_rs_arena_st >= 0 && g_rs_arena_st != 8) {
+                g_rs.rounds++;
+                oh_refill(); /* 1.0.5 (RatchetTaun): the game fills his health for a new challenge; his health past 80 too */
+            }
             g_rs_arena_st = st;
         }
     }
