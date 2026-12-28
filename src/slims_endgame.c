@@ -1988,6 +1988,10 @@ static int hit_item(uint32_t request) {
 static uint8_t g_req[64][REQ_BYTES];
 static uint64_t g_have_req;
 static int g_posting; /* the mod's own hits: no effects from them */
+/* 1.0.5 (PAL Yeedil, the Mini-Nuke's field among the Protopets): a moby flagged as having a health
+ * record (+0x34 & 0x20) whose record isn't set yet (one just spawned: its vars' first word a float,
+ * 1.0f = 0x3F800000) is never hit by the game; nor by the mod's later hits. */
+static uint32_t ryno_info(uint32_t m);
 static void post_later(int item, uint32_t victim, float damage) {
     openrac_gaddr saved = 0, room;
     uint32_t k;
@@ -1997,7 +2001,7 @@ static void post_later(int item, uint32_t victim, float damage) {
         if (k2 == 64) return;
         item = k2;
     }
-    if (damage <= 0.0f || !enemy(victim)) return;
+    if (damage <= 0.0f || !enemy(victim) || ((rd16(victim + 0x34) & 0x20) && !ryno_info(victim))) return;
     room = g_api->stack_push(REQ_BYTES, &saved);
     for (k = 0; k < REQ_BYTES; k++) *(volatile uint8_t*)(g_api->memory + room + k) = g_req[item][k];
     wrf(room + HIT_DAMAGE, damage);
