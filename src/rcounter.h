@@ -11,8 +11,9 @@
  *     as one picture (4 x 4 samples a pixel) and drawn under the game's 2D (on_overlay_phases' UNDER_HUD layer);
  *   - the icon: the game's raritanium (0xEAA2's frame 3, the one the vehicle's own meter shows), read from the
  *     level's HUD bank 1 (kept in memory: emblems.h's tables), its palette and pixels made into a picture;
- *   - the count: the game's small font in the game's colour (hud_text_set: drawn by the game's FontPrintScaled after
- *     its HUD), the Items menu's raritanium (the save's, progress +4), stepping one at a time every 10 frames toward
+ *   - the count: as text_draw_centered_small draws it (the font of GetEffectTextureDescriptor(1) and g_font_glyphs_small,
+ *     centred by text_measure_width_small, scale 1, 0x80F0F0F0): hud_text_set, which the port draws with those same
+ *     game functions after the HUD, the Items menu's raritanium (the save's, progress +4), stepping one at a time every 10 frames toward
  *     it as the game's counter does (a jump when it is far off), the icon popping as it rises.
  * Only in the Mining Vehicle (class 0xEEF at hero +0x1830) on Tabora and Grelbin, while he plays (not in space, at
  * the Ship Shack, on the glider). Placed where the mockup has it: right of the middle, above the vehicle's message
@@ -145,7 +146,8 @@ static int rc_tick(void) {
         for (j = 0; line[j] && j < 15; j++) t.text[j] = line[j];
         t.x = (x0 + RC_TEXT_X) / 512.0f, t.y = (y0 + RC_TEXT_Y) / 416.0f, t.scale = 1.0f;
         t.rgba[0] = t.rgba[1] = t.rgba[2] = 240, t.rgba[3] = (uint8_t)(g_rc_a * 255.0f);
-        t.flags = OPENRAC_HUD_SMALL;
+        t.flags = 0; /* the port's "large" font is the game's texture 1 with g_font_glyphs_small (0x263B50), the font
+                      * text_draw_centered_small draws the crystal count in; OPENRAC_HUD_SMALL is the game's medium one */
         g_api->hud_text_set(g_mod, &t, 1);
     }
     g_rc_on = 1;
