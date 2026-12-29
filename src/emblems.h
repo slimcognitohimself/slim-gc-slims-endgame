@@ -145,8 +145,7 @@ static void em_restore(const em_tab* t) { /* the last borders back as they were,
  * picture of the emblem is not found. With Texture Pack Weapon Icons on, each bordered emblem's
  * picture is written into the user's own pack (<data>/texture_packs/rac2-<disc>/Endgame borders/,
  * named by the bordered emblem's hash): the pack's own picture of the plain emblem (its SVG as it
- * is, or its PNG) over the border, which is the same 32 x 32 texels the emblem itself gets (the
- * tier's colour, the emblem's alpha spread 1.5 texels), smoothed to 128 x 128 as the game smooths them, as a PNG under it. The game reads the pack
+ * is, or its PNG) with the tier's border traced around the pack's own shape (pk_write). The game reads the pack
  * as it starts: a picture written now shows from the next start. Only pictures named by a hash
  * (16 hex digits, .svg or .png) are looked for; a KTX2 one keeps the game's bordered emblem. */
 #if defined(_WIN32)
@@ -164,6 +163,7 @@ static int g_pk_n, g_pk_walked = -1;      /* g_pk_walked: g_pk_n when the pack w
 static char g_pk_dir[400];
 static int g_pk_dn = -1;
 static uint8_t g_pk_buf[1u << 20];
+static void pk_put(FILE* f, const char* s);
 static int pk_hex(const char* s, uint64_t* h) { /* "0123456789abcdef.svg" / ".png": 1 svg, 2 png */
     int i;
     uint64_t v = 0;
@@ -254,58 +254,6 @@ static uint64_t pk_hash(const uint8_t* px, uint32_t pd) { /* image_hash of a 32 
     }
     return h;
 }
-static uint32_t g_pk_crc[256];
-static uint32_t pk_crc(uint32_t c, const uint8_t* p, int n) {
-    int i, k;
-    if (!g_pk_crc[1])
-        for (i = 0; i < 256; i++) {
-            uint32_t v = (uint32_t)i;
-            for (k = 0; k < 8; k++) v = v & 1u ? 0xEDB88320u ^ (v >> 1) : v >> 1;
-            g_pk_crc[i] = v;
-        }
-    for (i = 0; i < n; i++) c = g_pk_crc[(c ^ p[i]) & 0xFFu] ^ (c >> 8);
-    return c;
-}
-static uint8_t* pk_be(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24), p[1] = (uint8_t)(v >> 16), p[2] = (uint8_t)(v >> 8), p[3] = (uint8_t)v; return p + 4; }
-static uint8_t* pk_chunk(uint8_t* p, const char* type, const uint8_t* d, int n) {
-    uint8_t* t = p + 4;
-    int i;
-    p = pk_be(p, (uint32_t)n);
-    for (i = 0; i < 4; i++) *p++ = (uint8_t)type[i];
-    for (i = 0; i < n; i++) *p++ = d[i];
-    return pk_be(p, pk_crc(0xFFFFFFFFu, t, n + 4) ^ 0xFFFFFFFFu);
-}
-#define PK_S 128 /* the border's picture: 4 texels a texel, as OpenRAC draws a pack's SVG, smoothed as the game's texels are */
-#define PK_ROW (1 + PK_S * 4)
-#define PK_Z (2 + PK_S * (5 + PK_ROW) + 4)
-static int pk_png(uint8_t* out, uint32_t o) { /* the border (colour o, alpha g_em_d) as a PK_S x PK_S RGBA PNG; its length */
-    static uint8_t z[PK_Z];
-    static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
-    uint8_t ih[13] = {0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0}, *p = out, *r = z + 2;
-    uint32_t a = 1, b = 0;
-    int i, y, x;
-    ih[3] = ih[7] = PK_S;
-    z[0] = 0x78, z[1] = 0x01;
-    for (y = 0; y < PK_S; y++) { /* a stored block a row */
-        int sy = y * 2 - 3, y0 = sy < 0 ? 0 : sy >> 3, fy = sy < 0 ? 0 : sy & 7, y1 = y0 < 31 ? y0 + 1 : 31; /* (y + 0.5) / 4 - 0.5 in eighths */
-        uint8_t* row;
-        *r++ = (uint8_t)(y == PK_S - 1), *r++ = (uint8_t)PK_ROW, *r++ = (uint8_t)(PK_ROW >> 8), *r++ = (uint8_t)~PK_ROW, *r++ = (uint8_t)(~PK_ROW >> 8);
-        row = r, *r++ = 0;
-        for (x = 0; x < PK_S; x++) {
-            int sx = x * 2 - 3, x0 = sx < 0 ? 0 : sx >> 3, fx = sx < 0 ? 0 : sx & 7, x1 = x0 < 31 ? x0 + 1 : 31;
-            int d = ((g_em_d[y0 * 32 + x0] * (8 - fx) + g_em_d[y0 * 32 + x1] * fx) * (8 - fy) +
-                     (g_em_d[y1 * 32 + x0] * (8 - fx) + g_em_d[y1 * 32 + x1] * fx) * fy + 32) / 64;
-            *r++ = (uint8_t)o, *r++ = (uint8_t)(o >> 8), *r++ = (uint8_t)(o >> 16), *r++ = (uint8_t)(d >= 128 ? 255 : (d * 255 + 64) / 128);
-        }
-        for (i = 0; i < PK_ROW; i++) a = (a + row[i]) % 65521u, b = (b + a) % 65521u;
-    }
-    pk_be(r, b << 16 | a);
-    for (i = 0; i < 8; i++) *p++ = sig[i];
-    p = pk_chunk(p, "IHDR", ih, 13);
-    p = pk_chunk(p, "IDAT", z, PK_Z);
-    p = pk_chunk(p, "IEND", 0, 0);
-    return (int)(p - out);
-}
 static void pk_b64(FILE* f, const uint8_t* p, int n) {
     static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     char q[4];
@@ -331,13 +279,27 @@ static const char* pk_attr(const char* tag, const char* end, const char* name, i
     return 0;
 }
 static void pk_put(FILE* f, const char* s) { int n = 0; while (s[n]) n++; fwrite(s, 1, (size_t)n, f); }
-/* The pack's picture `src` of the plain emblem over the border (colour o), into the pack as `h`'s. */
+/* The pack's picture `src` of the plain emblem with the border (colour o) traced around it, into the pack as `h`'s.
+ * 1.0.21 (the user: the outline must be around the pack's picture, not the game's): the picture is kept once (<g
+ * id="se_icon">) and used as an alpha mask, moved 1 texel (the picture's width / 32) in 16 directions and, at half its
+ * opacity, 2 texels in 24: the emblem's own border (em_build: 1.5 texels, the second ring at half alpha), but of the
+ * pack's shape. The mask cuts a rectangle of the border's colour; the picture goes over it. ThorVG (the port's SVG
+ * renderer) reads <use>, <mask mask-type="alpha"> and nested <svg>. A file without the marker id (1.0.15's, the border
+ * from the game's 32 x 32 texels) is written again. */
+static void pk_num(FILE* f, float v) { /* a number to 2 places */
+    char b[24];
+    int n = 0, i = v < 0.0f ? (int)(-v * 100.0f + 0.5f) : (int)(v * 100.0f + 0.5f);
+    if (v < 0.0f) b[n++] = '-';
+    put_int(b, &n, i / 100), b[n++] = '.', b[n++] = (char)('0' + i / 10 % 10), b[n++] = (char)('0' + i % 10), b[n] = 0;
+    pk_put(f, b);
+}
+#define PK_MARK "se-outline-2"
 static int pk_write(const char* src, uint64_t h, uint32_t o) {
-    static uint8_t png[8 + 25 + 12 + PK_Z + 12 + 16];
-    char out[440], wv[24], hv[24];
+    char out[440], wv[24], hv[24], col[8];
     const char *svg = 0, *tag = 0, *v;
-    int n, k, len = 0, kind, pn, wl = 0, hl = 0, i;
+    int n, k, len = 0, kind, wl = 0, hl = 0, i, ring;
     uint64_t dummy;
+    float w = 0.0f, f10 = 1.0f;
     FILE* f;
     for (k = 0; src[k]; k++) {}
     while (k > 0 && src[k - 1] != '/') k--;
@@ -347,7 +309,13 @@ static int pk_write(const char* src, uint64_t h, uint32_t o) {
     n = sappend(out, n, sizeof out, "/");
     for (i = 60; i >= 0; i -= 4) out[n++] = "0123456789abcdef"[h >> i & 15u];
     n = sappend(out, n, sizeof out, ".svg"), out[n] = 0;
-    if ((f = fopen(out, "rb")) != 0) { fclose(f); return 2; } /* written before */
+    if ((f = fopen(out, "rb")) != 0) { /* written before: kept if it is this way's */
+        char head[256];
+        int got = (int)fread(head, 1, sizeof head - 1, f), j, marked = 0;
+        fclose(f);
+        for (j = 0; j + 12 <= got && !marked; j++) marked = head[j] == 's' && head[j + 1] == 'e' && head[j + 2] == '-' && head[j + 3] == 'o' && head[j + 10] == '-' && head[j + 11] == '2';
+        if (marked) return 2;
+    }
     if (!(f = fopen(src, "rb"))) return 0;
     len = (int)fread(g_pk_buf, 1, sizeof g_pk_buf - 1, f);
     fclose(f);
@@ -368,27 +336,49 @@ static int pk_write(const char* src, uint64_t h, uint32_t o) {
         if ((v = pk_attr(svg, tag, "width", &k)) && k < 20) for (wl = 0; wl < k && ((v[wl] >= '0' && v[wl] <= '9') || v[wl] == '.'); wl++) wv[wl] = v[wl];
         if ((v = pk_attr(svg, tag, "height", &k)) && k < 20) for (hl = 0; hl < k && ((v[hl] >= '0' && v[hl] <= '9') || v[hl] == '.'); hl++) hv[hl] = v[hl];
         if ((!wl || !hl) && (v = pk_attr(svg, tag, "viewBox", &k)) != 0) { /* its third and fourth numbers */
-            int s = 0, j = 0;
-            for (wl = hl = 0; j < k; s++) {
+            int s2 = 0, j = 0;
+            for (wl = hl = 0; j < k; s2++) {
                 while (j < k && (v[j] == ' ' || v[j] == ',')) j++;
                 for (i = 0; j < k && v[j] != ' ' && v[j] != ',' && i < 20; j++, i++)
-                    if (s == 2) wv[wl++] = v[j];
-                    else if (s == 3) hv[hl++] = v[j];
+                    if (s2 == 2) wv[wl++] = v[j];
+                    else if (s2 == 3) hv[hl++] = v[j];
             }
         }
         if (!wl || !hl) return 0;
     } else wv[0] = '3', wv[1] = '2', hv[0] = '3', hv[1] = '2', wl = hl = 2;
     wv[wl] = 0, hv[hl] = 0;
-    pn = pk_png(png, o);
+    for (i = 0; i < wl; i++) /* its width as a number: a texel is a 32nd of it */
+        if (wv[i] == '.') f10 = 0.1f;
+        else if (f10 < 1.0f) w += (float)(wv[i] - '0') * f10, f10 *= 0.1f;
+        else w = w * 10.0f + (float)(wv[i] - '0');
+    if (w <= 0.0f) return 0;
+    col[0] = '#';
+    for (i = 0; i < 3; i++) col[1 + 2 * i] = "0123456789abcdef"[o >> (8 * i + 4) & 15u], col[2 + 2 * i] = "0123456789abcdef"[o >> (8 * i) & 15u];
+    col[7] = 0;
     if (!(f = fopen(out, "wb"))) return 0;
-    pk_put(f, "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"");
+    pk_put(f, "<svg id=\"" PK_MARK "\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"");
     pk_put(f, wv), pk_put(f, "\" height=\""), pk_put(f, hv), pk_put(f, "\" viewBox=\"0 0 "), pk_put(f, wv), pk_put(f, " "), pk_put(f, hv), pk_put(f, "\"");
     if (svg && (v = pk_attr(svg, tag, "data-max-alpha", &k)) != 0 && k < 4) pk_put(f, " data-max-alpha=\""), fwrite(v, 1, (size_t)k, f), pk_put(f, "\"");
-    pk_put(f, "><image width=\""), pk_put(f, wv), pk_put(f, "\" height=\""), pk_put(f, hv), pk_put(f, "\" xlink:href=\"data:image/png;base64,");
-    pk_b64(f, png, pn), pk_put(f, "\"/>");
+    pk_put(f, "><defs><g id=\"se_icon\">");
     if (svg) fwrite(svg, 1, (size_t)(len - (int)(svg - (const char*)g_pk_buf)), f);
     else pk_put(f, "<image width=\"32\" height=\"32\" xlink:href=\"data:image/png;base64,"), pk_b64(f, g_pk_buf, len), pk_put(f, "\"/>");
-    pk_put(f, "</svg>\n");
+    pk_put(f, "</g><mask id=\"se_m\" mask-type=\"alpha\" maskUnits=\"userSpaceOnUse\" x=\"-"), pk_put(f, wv), pk_put(f, "\" y=\"-"), pk_put(f, hv);
+    pk_put(f, "\" width=\""), pk_num(f, w * 3.0f), pk_put(f, "\" height=\""), pk_num(f, w * 3.0f), pk_put(f, "\">");
+    for (ring = 2; ring >= 1; ring--) { /* the half ring first, under the whole one */
+        static const float C[24][2] = {{1, 0}, {.966f, .259f}, {.866f, .5f}, {.707f, .707f}, {.5f, .866f}, {.259f, .966f}, {0, 1}, {-.259f, .966f},
+                                       {-.5f, .866f}, {-.707f, .707f}, {-.866f, .5f}, {-.966f, .259f}, {-1, 0}, {-.966f, -.259f}, {-.866f, -.5f},
+                                       {-.707f, -.707f}, {-.5f, -.866f}, {-.259f, -.966f}, {0, -1}, {.259f, -.966f}, {.5f, -.866f}, {.707f, -.707f},
+                                       {.866f, -.5f}, {.966f, -.259f}}; /* every 15 degrees */
+        const float r = w / 32.0f * (float)ring;
+        if (ring == 2) pk_put(f, "<g opacity=\"0.5\">");
+        for (i = 0; i < 24; i++) {
+            if (ring == 1 && (i % 3) == 2) continue; /* 16 directions for the whole ring */
+            pk_put(f, "<use xlink:href=\"#se_icon\" transform=\"translate("), pk_num(f, r * C[i][0]), pk_put(f, " "), pk_num(f, r * C[i][1]), pk_put(f, ")\"/>");
+        }
+        if (ring == 2) pk_put(f, "</g>");
+    }
+    pk_put(f, "</mask></defs><rect x=\"-"), pk_put(f, wv), pk_put(f, "\" y=\"-"), pk_put(f, hv), pk_put(f, "\" width=\""), pk_num(f, w * 3.0f);
+    pk_put(f, "\" height=\""), pk_num(f, w * 3.0f), pk_put(f, "\" fill=\""), pk_put(f, col), pk_put(f, "\" mask=\"url(#se_m)\"/><use xlink:href=\"#se_icon\"/></svg>\n");
     fclose(f);
     return 1;
 }
