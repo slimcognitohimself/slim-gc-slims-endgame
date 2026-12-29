@@ -72,10 +72,10 @@ static const uint8_t MK_SMACK[5][11] = {
     {3, 3, 8, 8, 6, 6, 0, 0, 0, 0, 6}, {12, 12, 0, 16, 6, 6, 0, 0, 0, 0, 6},
 };
 static const mk_challenge MK[] = {
-    {"Limited Weapon Damage Avoidance Challenge: The Blitz!", 0, 2500, 8, MK_BLITZ, 1, 26, MK_NOHIT, 0},                                   /* NEW 1: Blitz Gun, no hits */
-    {"Timed Challenge: Kill Chainblade and the B2 Brawler in 90 seconds!", 6, 7000, 1, MK_BOSSES, 2, 0, 0, 90}, /* NEW 2: both, 1.5 min */
+    {"Limited Weapon Damage Avoidance Challenge: The Blitz!", 0, 5000, 8, MK_BLITZ, 1, 26, MK_NOHIT, 0},                                   /* NEW 1: Blitz Gun, no hits */
+    {"Timed Challenge: Kill Chainblade and the B2 Brawler in 90 seconds!", 6, 10000, 1, MK_BOSSES, 2, 0, 0, 90}, /* NEW 2: both, 1.5 min */
     {"Limited Weapon Challenge: Smackdown", 8, 4000, 5, MK_SMACK, 3, 53, 0, 0},                                          /* NEW 3: Walloper */
-    {"The Annual Tournament", 10, 15000, 30, MK_TOURNAMENT, 0, 0, 0, 0},                       /* NEW 4 */
+    {"The Annual Tournament", 10, 25000, 30, MK_TOURNAMENT, 0, 0, 0, 0},                       /* NEW 4 */
 };
 #define MK_N ((int)(sizeof MK / sizeof MK[0]))
 static uint32_t g_mk_table, g_mk_ctrl, g_mk_block, g_mk_orig_rec;
