@@ -28,24 +28,59 @@ static const uint8_t MK_TOURNAMENT[30][11] = { /* per wave: A, B, Flamethrower, 
     {18, 0, 0, 0, 12, 0, 0, 6, 0, 0, 6}, {19, 4, 0, 0, 12, 6, 0, 3, 0, 0, 6}, {20, 0, 0, 8, 12, 6, 0, 3, 0, 1, 6},
     {21, 0, 0, 8, 12, 6, 0, 3, 1, 0, 6}, {22, 0, 0, 16, 12, 0, 0, 6, 0, 0, 6}, {23, 0, 0, 16, 12, 0, 0, 6, 1, 1, 6},
 };
+/* 1.0.7 (the user, 29 Dec: only the Annual Tournament was ever built): NEW 1-3 from the user's sheet
+ * ("Arena and ship challenges", Maktar Arena). Their rules, each the game's own way of it:
+ *   weapon: the game's Lancer and Mini-Nuke challenges put their weapon in hand each tick of the run
+ *     (hero_equip_item); the mod does the same through Item_Equip (hook_entry, 1.21), only when another is
+ *     in hand. Shown on the page only when the weapon is owned, as the game shows those two.
+ *   no hits: the game's Wrench Expert fails on Ratchet's health under its max (TEXT_YOUVE_BEEN_HIT, state
+ *     10, its two tracked objects set); a hit in the run (Hero_TakeDamage, taken from the game's health, not
+ *     the pool past 80: overhealth.h) has the game run that check: the run is the slot's for one tick
+ *     (+0x120 13, the slot's record the mod's), put back the next.
+ *   time: the game's 60-kill challenge times out at 3601 frames of the run (+0xD4); at the mod's limit the
+ *     run is that slot's for a tick with 3600 frames, and the game times it out (TEXT_TIME_OUT). The time
+ *     left is shown as the game's challenge HUD has it (seconds, its limit - frames / 60), in its font.
+ * A win on that same tick (the wave's end is read first) stays the mod's: the reward and the win are counted
+ * 180 ticks later (state 4), the slot put back by then. */
+#define MK_NOHIT 1
 typedef struct {
     const char* name;
     int needs;   /* the game's challenge to beat first */
     int reward;
     int waves;
     const uint8_t (*rows)[11];
+    int save;    /* its byte in g_mk_wins (the book of tiers): the Tournament's 0 from 0.0.55 */
+    int weapon;  /* the only weapon, 0 any */
+    int rule;    /* MK_NOHIT */
+    int frames;  /* the time it has, 0 none */
 } mk_challenge;
+static const uint8_t MK_BLITZ[8][11] = {
+    {6, 4, 0, 8, 12, 6, 0, 0, 0, 0, 6}, {3, 3, 4, 4, 6, 6, 0, 0, 0, 0, 6}, {0, 0, 0, 16, 12, 0, 0, 0, 0, 0, 6},
+    {9, 5, 5, 5, 6, 0, 0, 0, 0, 0, 6}, {7, 4, 7, 4, 12, 6, 0, 0, 0, 0, 6}, {7, 7, 7, 7, 0, 6, 0, 0, 0, 0, 6},
+    {10, 0, 6, 6, 0, 0, 0, 0, 0, 0, 6}, {9, 6, 8, 6, 12, 6, 0, 0, 1, 0, 6},
+};
+static const uint8_t MK_BOSSES[1][11] = {{0, 0, 0, 0, 6, 6, 0, 12, 1, 1, 0}};
+static const uint8_t MK_SMACK[5][11] = {
+    {6, 6, 0, 4, 0, 0, 0, 0, 0, 0, 6}, {0, 3, 3, 16, 6, 6, 0, 0, 0, 0, 6}, {12, 6, 0, 0, 0, 0, 0, 0, 0, 0, 6},
+    {3, 3, 8, 8, 6, 6, 0, 0, 0, 0, 6}, {12, 12, 0, 16, 6, 6, 0, 0, 0, 0, 6},
+};
 static const mk_challenge MK[] = {
-    {"The Annual Tournament", 10, 15000, 30, MK_TOURNAMENT}, /* NEW 4 */
+    {"Limited Weapon Damage Avoidance Challenge: The Blitz!", 0, 2500, 8, MK_BLITZ, 1, 26, MK_NOHIT, 0},                                   /* NEW 1: Blitz Gun, no hits */
+    {"Timed Challenge: Kill Chainblade and the B2 Brawler in 90 seconds!", 6, 7000, 1, MK_BOSSES, 2, 0, 0, 5400}, /* NEW 2: both, 1.5 min */
+    {"Limited Weapon Challenge: Smackdown", 8, 4000, 5, MK_SMACK, 3, 53, 0, 0},                                          /* NEW 3: Walloper */
+    {"The Annual Tournament", 10, 15000, 30, MK_TOURNAMENT, 0, 0, 0, 0},                       /* NEW 4 */
 };
 #define MK_N ((int)(sizeof MK / sizeof MK[0]))
 static uint32_t g_mk_table, g_mk_ctrl, g_mk_block, g_mk_orig_rec;
 static int32_t g_mk_name_id = -1;
 static int g_mk_level = -2, g_mk_page, g_mk_run, g_mk_k, g_mk_built = -1, g_mk_try = -1000, g_mk_try_cur, g_mk_from;
 static uint8_t g_mk_flag_orig, g_mk_swapped, g_mk_rl, g_mk_rr;
+static int g_mk_lent = -1, g_mk_hp = -1, g_mk_clock_on; /* 1.0.7: the slot lent for a tick, Ratchet's health last tick, the time line up */
+static uint32_t g_mk_lent_rec;
+static openrac_rac2_Item_Equip g_mk_equip;
 
 static uint32_t mk_flags(void) { return R(D->pb_spent - 0x90u); } /* g_game_flag_table */
-static int mk_open(int k) { return k >= 0 && k < MK_N && rd8(mk_flags() + MK_SAVE[MK[k].needs]) != 0; }
+static int mk_open(int k) { return k >= 0 && k < MK_N && rd8(mk_flags() + MK_SAVE[MK[k].needs]) != 0 && (!MK[k].weapon || owns(MK[k].weapon)); }
 static uint32_t mk_level_addr(uint32_t a) { return g_api->relocate_level_data ? g_api->relocate_level_data(2, a) : a; }
 /* The table: 14 pointers to records with the challenges' wave counts, near its v1.01 place. */
 static uint32_t mk_find_table(void) {
@@ -110,7 +145,22 @@ static int mk_build(int k) {
     g_mk_built = k;
     return 1;
 }
+static void mk_unlend(uint32_t st) { /* 1.0.7: the slot lent for the game's check back, the run the mod's slot again */
+    if (g_mk_lent < 0) return;
+    if (g_level == 2 && g_mk_table) { /* a new level: its table and the run are gone */
+        wr32(g_mk_table + 4u * (uint32_t)g_mk_lent, g_mk_lent_rec);
+        if (in_ram(st) && (int16_t)rd16(st + 0x120u) == g_mk_lent) wr16(st + 0x120u, MK_S);
+    }
+    g_mk_lent = -1;
+}
+static void mk_lend(uint32_t st, int slot) { /* the run the game's slot for its next tick, on the mod's record */
+    if (g_mk_lent >= 0) return;
+    g_mk_lent = slot, g_mk_lent_rec = rd32(g_mk_table + 4u * (uint32_t)slot);
+    wr32(g_mk_table + 4u * (uint32_t)slot, g_mk_block), wr16(st + 0x120u, (uint16_t)slot);
+}
 static void mk_restore(void) {
+    mk_unlend(g_mk_ctrl ? rd32(g_mk_ctrl + 0x68u) : 0);
+    g_mk_nohit = 0;
     if (!g_mk_swapped) return;
     if (g_level == 2 && g_mk_table) wr32(g_mk_table + 4u * MK_S, g_mk_orig_rec);
     wr8(mk_flags() + MK_SAVE[MK_S], g_mk_flag_orig);
@@ -120,7 +170,7 @@ static int mk_show(int k) { /* challenge k in the slot */
     if (!g_mk_table || !mk_build(k)) return 0;
     if (!g_mk_swapped) g_mk_flag_orig = rd8(mk_flags() + MK_SAVE[MK_S]), g_mk_swapped = 1;
     wr32(g_mk_table + 4u * MK_S, g_mk_block);
-    wr8(mk_flags() + MK_SAVE[MK_S], g_mk_wins[k]);
+    wr8(mk_flags() + MK_SAVE[MK_S], g_mk_wins[MK[k].save]);
     g_mk_k = k;
     return 1;
 }
@@ -175,9 +225,21 @@ static void maktar_tick(void) {
     }
     st = rd32(g_mk_ctrl + 0x68u), state = rd8(g_mk_ctrl + 0x20u);
     if (!in_ram(st)) return;
+    mk_unlend(st);
     if (g_mk_run) { /* the run: to its end (back at the menu, or out) */
+        const mk_challenge* c = &MK[g_mk_k];
+        g_mk_nohit = state == 8 && (c->rule & MK_NOHIT);
+        if (state == 8) {
+            int hp = (int32_t)rd32(D->hero + 0x24CCu), frames = (int32_t)rd32(st + 0xD4u);
+            if (c->weapon && g_mk_equip && (int32_t)rd32(D->hero + 0x1248u) != c->weapon && owns(c->weapon)) g_mk_equip(c->weapon);
+            if ((c->rule & MK_NOHIT) && (g_mk_was_hit || (g_mk_hp >= 0 && hp < g_mk_hp)) && hp < (int32_t)rd32(R(D->progress) + 0x10u))
+                mk_lend(st, 13), log_("Maktar: hit in a no-hit challenge: the game's own fail", 0);
+            else if (c->frames && frames >= c->frames) wr32(st + 0xD4u, 3600u), mk_lend(st, 5);
+            g_mk_hp = hp;
+        } else g_mk_hp = -1;
+        g_mk_was_hit = 0;
         if (state == 4 || state == 6 || state == 7) {
-            g_mk_wins[g_mk_k] = rd8(mk_flags() + MK_SAVE[MK_S]);
+            g_mk_wins[MK[g_mk_k].save] = rd8(mk_flags() + MK_SAVE[MK_S]);
             g_mk_run = 0;
             if (state == 7) g_mk_page = 1, wr16(st + 0x118u, MK_S); /* back on its page */
             else mk_restore();
@@ -203,6 +265,30 @@ static void maktar_tick(void) {
         wr16(st + 0x118u, MK_S);
         if (rd16(st + 0x11Au) < 2) wr16(st + 0x11Au, 2); /* the game's cursor held */
     }
+}
+/* The time left (1.0.7): the game's challenge HUD's seconds (limit - frames / 60) in its font (the crystal count's,
+ * flags 0), white, at the top's middle; the line hud_tick would have otherwise (hudbox.h). */
+static int mk_clock(void) {
+    char line[32];
+    int n = 0;
+    uint32_t st;
+    if (!g_mk_run || !MK[g_mk_k].frames || !g_mk_ctrl || rd8(g_mk_ctrl + 0x20u) != 8 || !in_ram(st = rd32(g_mk_ctrl + 0x68u)) ||
+        !g_api->hud_text_set || (int32_t)rd32(R(D->game_mode)) != 0) {
+        if (g_mk_clock_on) g_mk_clock_on = 0, g_api->hud_text_set(g_mod, 0, 0);
+        return 0;
+    }
+    {
+        openrac_hud_text t;
+        int j, left = MK[g_mk_k].frames / 60 - (int32_t)rd32(st + 0xD4u) / 60;
+        for (j = 0; j < (int)sizeof t; j++) ((uint8_t*)&t)[j] = 0;
+        n = sappend(line, n, sizeof line, "Time Left: "), put_int(line, &n, left < 0 ? 0 : left), line[n] = 0;
+        for (j = 0; line[j] && j < 31; j++) t.text[j] = line[j];
+        t.x = 0.5f, t.y = 0.09f, t.scale = 1.0f;
+        t.rgba[0] = t.rgba[1] = t.rgba[2] = 240, t.rgba[3] = 255;
+        g_api->hud_text_set(g_mod, &t, 1);
+    }
+    g_mk_clock_on = 1;
+    return 1;
 }
 static int32_t mk_text_hook(int32_t id) {
     if ((g_mk_page || g_mk_run) && g_mk_name_id >= 0 && id == g_mk_name_id && g_guest_text)

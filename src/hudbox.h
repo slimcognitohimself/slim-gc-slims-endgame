@@ -158,6 +158,7 @@ static int gold_room(void) {
     return dx * dx + dy * dy <= 10.0f * 10.0f && z > 55.0f && z < 62.5f;
 }
 
+static int mk_clock(void); /* maktar.h */
 static void hud_tick(void) {
     static char line[64];
     static const char* shown;
@@ -181,6 +182,10 @@ static void hud_tick(void) {
             g_gold_prompt = g_relic_text, g_relic_on = gold;
             notice(1, D->prompt_text, 1);
         }
+    }
+    if (mk_clock()) { /* 1.0.7: a timed Maktar mod challenge's time left has the line (maktar.h) */
+        shown = 0, shown_a = -1;
+        return;
     }
     if (rc_tick()) { /* 1.0.6: the Raritanium counter has the line (rcounter.h; was 1.0.5's "<n> Raritanium" line) */
         shown = 0, shown_a = -1;

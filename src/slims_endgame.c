@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.6"
+#define SE_VERSION "1.0.7"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -413,6 +413,7 @@ static int g_bronze_on, g_cobalt_on; /* the settings bronze_bolts, cobalt_bolts 
 static int bronze_percent(uint32_t moby);
 static int g_bronze_percent;
 static void take_damage(int32_t amount);
+static int g_mk_nohit, g_mk_was_hit; /* 1.0.7: a no-hit Maktar challenge running, and a hit in it (maktar.h) */
 static float crystal_taken(uint32_t m);
 static float crystal_dealt(uint32_t m);
 static uint32_t g_enemy_hit_by; /* the moby whose hit Ratchet read (crystals.h) */
@@ -5344,6 +5345,8 @@ OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod
     g_set_joints = (set_joints_fn)entry(api, OFF_SET_JOINTS, 35);
     if (api->api_minor >= 21 && api->hook_entry)
         g_take_damage = (openrac_rac2_Hero_TakeDamage)api->hook_entry(OPENRAC_RAC2_HOOK_Hero_TakeDamage, OPENRAC_RAC2_SIG_Hero_TakeDamage);
+    if (api->api_minor >= 21 && api->hook_entry) /* 1.0.7: the Maktar mod challenges' one weapon (maktar.h) */
+        g_mk_equip = (openrac_rac2_Item_Equip)api->hook_entry(OPENRAC_RAC2_HOOK_Item_Equip, OPENRAC_RAC2_SIG_Item_Equip);
     if (OPENRAC_RAC2_HOOK(api, mod, Text_ById, text_by_id, &g_text_original) != OPENRAC_HOOK_OK)
         api->log(mod, OPENRAC_LOG_WARN, "no Text_ById hook point: no Platinum names");
     if (OPENRAC_RAC2_HOOK(api, mod, Vendor_BuildList, build_list, &g_build_original) != OPENRAC_HOOK_OK ||
