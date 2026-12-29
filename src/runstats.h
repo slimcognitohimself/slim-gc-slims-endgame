@@ -627,10 +627,12 @@ static void rs_wpage_fill(void) {
         }
     }
     for (w = 0; w < n; w++) {
-        g_rs_witems[w].kind = OPENRAC_UI_TEXT, g_rs_witems[w].flags = 0, g_rs_witems[w].label = g_rs_wtext[w];
+        /* 1.0.15: buttons, not text rows: a list's cursor rests only on items that take it (settle_cursor), so a list
+         * of text rows never moved (Up/Down row by row, Left/Right a screen; a list activates nothing) */
+        g_rs_witems[w].kind = OPENRAC_UI_BUTTON, g_rs_witems[w].flags = 0, g_rs_witems[w].label = g_rs_wtext[w];
         g_rs_witems[w].choices = 0, g_rs_witems[w].choice_count = 0, g_rs_witems[w].choice = 0;
     }
-    c.size = sizeof c, c.title = "Platinum & Gold Weapons", c.items = g_rs_witems, c.item_count = (uint32_t)n, c.footer = 0, c.footer_count = 0;
+    c.size = sizeof c, c.title = "Platinum and Gold Weapons", c.items = g_rs_witems, c.item_count = (uint32_t)n, c.footer = 0, c.footer_count = 0;
     g_api->ui_set(g_mod, g_rs_wpage, &c);
 }
 static void rs_wpage_fn(void* user, int page, const openrac_ui_event* e) {
@@ -638,7 +640,7 @@ static void rs_wpage_fn(void* user, int page, const openrac_ui_event* e) {
     if (e && e->kind == OPENRAC_UI_SHOW) rs_wpage_fill();
 }
 static void rs_root_fn(void* user, int page, const openrac_ui_event* e) {
-    static const char* const LABEL[2] = {"Death Tracker", "Platinum & Gold Weapons"};
+    static const char* const LABEL[2] = {"Death Tracker", "Platinum and Gold Weapons"};
     static openrac_ui_item items[2];
     openrac_ui_content c;
     int k;
