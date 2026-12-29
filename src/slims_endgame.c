@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.11"
+#define SE_VERSION "1.0.12"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -4965,6 +4965,24 @@ static void pvs_spawn(void) {
     for (i = 0; i < 3; i++) pose.position[i] = p->at[i];
     pose.rotation[0] = pose.rotation[1] = 0.0f, pose.rotation[2] = p->face;
     g_pvs_slot = g_api->moby_spawn(g_mod, 11, &pose);
+    /* 1.0.12 (found by the MSF chat, MSF 3.1.2): CreateMoby gives a spawned moby 0x80 bytes of pvars (the pool's base +
+     * its slot x 0x80), and a Megacorp Vendor's are 0xA0 (its glow +0x90, its bit and hide-when-done to +0x9F): ours
+     * wrote over the next spawned moby's pvars +0x10-0x1F (Tabora's mining vehicle marker's owner: a crash). The vendor
+     * gets 0xA0 zeroed, 16-aligned bytes of the mod's own game memory (guest_text), once, zeroed again each spawn. */
+    if (g_pvs_slot >= 0) {
+        static uint32_t vars;
+        uint32_t k;
+        if (!vars && g_guest_text) {
+            char fill[0xB1];
+            for (k = 0; k < 0xB0u; k++) fill[k] = "PlatinumVendorVars"[k % 18];
+            fill[0xB0] = 0;
+            if ((vars = (uint32_t)g_guest_text(g_mod, fill))) vars = (vars + 15u) & ~15u;
+        }
+        if (in_ram(vars)) {
+            for (k = 0; k < 0xA0u; k += 4) wr32(vars + k, 0);
+            wr32(pvs_moby() + 0x68u, vars);
+        } else log_("Platinum Weapons Vendor: no memory of its own for its 0xA0 bytes (left in the spawn pool's 0x80)", 0);
+    }
     g_pvs_update = 0, g_pvs_dropped = 0;
     if (g_pvs_slot < 0) log_("the Platinum Weapons Vendor could not be made here", 0);
 }
