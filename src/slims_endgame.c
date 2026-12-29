@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.22"
+#define SE_VERSION "1.0.23"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -1504,9 +1504,12 @@ static void draw_list(void) {
     g_draw_list_original();
     g_dl_row = -1;
 }
+static int rc_game(void); /* rcounter.h: 1.0.23, the Raritanium counter's slot 3 draw */
 static uint32_t version_color(int32_t kind) {
-    uint32_t c = g_version_color_original(kind), v = 0, e = 0;
+    uint32_t c, v = 0, e = 0;
     int row = -1, item = 0, w;
+    if (rc_game()) return 0; /* the game's UI hook slot 3, in play: the counter's icon and count drawn, the game going on */
+    c = g_version_color_original(kind);
     if (g_dl_row >= 0) {
         v = R(D->vendor), e = v + 0x140u + 0x18u * (uint32_t)g_dl_row;
         row = g_dl_row++, item = (int32_t)rd32(e);
