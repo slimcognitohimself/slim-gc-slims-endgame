@@ -34,12 +34,17 @@ static const uint8_t MK_TOURNAMENT[30][11] = { /* per wave: A, B, Flamethrower, 
  *     (hero_equip_item); the mod does the same through Item_Equip (hook_entry, 1.21), only when another is
  *     in hand. Shown on the page only when the weapon is owned, as the game shows those two.
  *   no hits: the game's Wrench Expert fails on Ratchet's health under its max (TEXT_YOUVE_BEEN_HIT, state
- *     10, its two tracked objects set); a hit in the run (Hero_TakeDamage, taken from the game's health, not
- *     the pool past 80: overhealth.h) has the game run that check: the run is the slot's for one tick
- *     (+0x120 13, the slot's record the mod's), put back the next.
- *   time: the game's 60-kill challenge times out at 3601 frames of the run (+0xD4); at the mod's limit the
- *     run is that slot's for a tick with 3600 frames, and the game times it out (TEXT_TIME_OUT). The time
- *     left is shown as the game's challenge HUD has it (seconds, its limit - frames / 60), in its font.
+ *     10, its two tracked objects set). Any hit in the run fails it, one Overhealth (81-400) takes too
+ *     (pool_damage notes it; the hit comes off Overhealth first as anywhere else): for the game's next tick
+ *     the run is that slot's (+0x120 13, the slot's record the mod's) and, when Overhealth took all of the hit
+ *     (the game's health still at its max), the game's health is 1 under its max for that tick, given back
+ *     the next with the slot.
+ *   time: the whole run is the 60-kill slot's (+0x120 5, its record the mod's): its own HUD (TIME LEFT,
+ *     ENEMIES KILLED, the game's font, place and size) and its time out at 60 s + 1 frame (TEXT_TIME_OUT). Its
+ *     HUD shows 60 - frames / 60 (PAL 50) and the count goes up by 1 a tick before it is drawn, so after each
+ *     tick the mod writes the count that shows the time left of its own (90 - ticks / 60), whole seconds as
+ *     the game's; at the end the count that times it out. Back to the mod's slot when the run leaves state 8
+ *     (the win's reward, 180 ticks on, is the mod's slot's).
  * A win on that same tick (the wave's end is read first) stays the mod's: the reward and the win are counted
  * 180 ticks later (state 4), the slot put back by then. */
 #define MK_NOHIT 1
@@ -52,7 +57,7 @@ typedef struct {
     int save;    /* its byte in g_mk_wins (the book of tiers): the Tournament's 0 from 0.0.55 */
     int weapon;  /* the only weapon, 0 any */
     int rule;    /* MK_NOHIT */
-    int frames;  /* the time it has, 0 none */
+    int secs;    /* the time it has in seconds, 0 none */
 } mk_challenge;
 static const uint8_t MK_BLITZ[8][11] = {
     {6, 4, 0, 8, 12, 6, 0, 0, 0, 0, 6}, {3, 3, 4, 4, 6, 6, 0, 0, 0, 0, 6}, {0, 0, 0, 16, 12, 0, 0, 0, 0, 0, 6},
@@ -66,7 +71,7 @@ static const uint8_t MK_SMACK[5][11] = {
 };
 static const mk_challenge MK[] = {
     {"Limited Weapon Damage Avoidance Challenge: The Blitz!", 0, 2500, 8, MK_BLITZ, 1, 26, MK_NOHIT, 0},                                   /* NEW 1: Blitz Gun, no hits */
-    {"Timed Challenge: Kill Chainblade and the B2 Brawler in 90 seconds!", 6, 7000, 1, MK_BOSSES, 2, 0, 0, 5400}, /* NEW 2: both, 1.5 min */
+    {"Timed Challenge: Kill Chainblade and the B2 Brawler in 90 seconds!", 6, 7000, 1, MK_BOSSES, 2, 0, 0, 90}, /* NEW 2: both, 1.5 min */
     {"Limited Weapon Challenge: Smackdown", 8, 4000, 5, MK_SMACK, 3, 53, 0, 0},                                          /* NEW 3: Walloper */
     {"The Annual Tournament", 10, 15000, 30, MK_TOURNAMENT, 0, 0, 0, 0},                       /* NEW 4 */
 };
@@ -75,7 +80,7 @@ static uint32_t g_mk_table, g_mk_ctrl, g_mk_block, g_mk_orig_rec;
 static int32_t g_mk_name_id = -1;
 static int g_mk_level = -2, g_mk_page, g_mk_run, g_mk_k, g_mk_built = -1, g_mk_try = -1000, g_mk_try_cur, g_mk_from;
 static uint8_t g_mk_flag_orig, g_mk_swapped, g_mk_rl, g_mk_rr;
-static int g_mk_lent = -1, g_mk_hp = -1, g_mk_clock_on; /* 1.0.7: the slot lent for a tick, Ratchet's health last tick, the time line up */
+static int g_mk_lent = -1, g_mk_hp = -1, g_mk_t, g_mk_lowered; /* 1.0.7: the slot lent, Ratchet's health last tick, the run's ticks, health lowered by 1 */
 static uint32_t g_mk_lent_rec;
 static openrac_rac2_Item_Equip g_mk_equip;
 
@@ -150,8 +155,9 @@ static void mk_unlend(uint32_t st) { /* 1.0.7: the slot lent for the game's chec
     if (g_level == 2 && g_mk_table) { /* a new level: its table and the run are gone */
         wr32(g_mk_table + 4u * (uint32_t)g_mk_lent, g_mk_lent_rec);
         if (in_ram(st) && (int16_t)rd16(st + 0x120u) == g_mk_lent) wr16(st + 0x120u, MK_S);
+        if (g_mk_lowered && (int32_t)rd32(D->hero + 0x24CCu) > 0) wr32(D->hero + 0x24CCu, rd32(D->hero + 0x24CCu) + 1u);
     }
-    g_mk_lent = -1;
+    g_mk_lent = -1, g_mk_lowered = 0;
 }
 static void mk_lend(uint32_t st, int slot) { /* the run the game's slot for its next tick, on the mod's record */
     if (g_mk_lent >= 0) return;
@@ -225,18 +231,28 @@ static void maktar_tick(void) {
     }
     st = rd32(g_mk_ctrl + 0x68u), state = rd8(g_mk_ctrl + 0x20u);
     if (!in_ram(st)) return;
-    mk_unlend(st);
+    if (g_mk_lent == 13 || state != 8 || !g_mk_run) mk_unlend(st);
     if (g_mk_run) { /* the run: to its end (back at the menu, or out) */
         const mk_challenge* c = &MK[g_mk_k];
         g_mk_nohit = state == 8 && (c->rule & MK_NOHIT);
         if (state == 8) {
-            int hp = (int32_t)rd32(D->hero + 0x24CCu), frames = (int32_t)rd32(st + 0xD4u);
+            int hp = (int32_t)rd32(D->hero + 0x24CCu), mx = (int32_t)rd32(R(D->progress) + 0x10u);
             if (c->weapon && g_mk_equip && (int32_t)rd32(D->hero + 0x1248u) != c->weapon && owns(c->weapon)) g_mk_equip(c->weapon);
-            if ((c->rule & MK_NOHIT) && (g_mk_was_hit || (g_mk_hp >= 0 && hp < g_mk_hp)) && hp < (int32_t)rd32(R(D->progress) + 0x10u))
-                mk_lend(st, 13), log_("Maktar: hit in a no-hit challenge: the game's own fail", 0);
-            else if (c->frames && frames >= c->frames) wr32(st + 0xD4u, 3600u), mk_lend(st, 5);
+            if ((c->rule & MK_NOHIT) && (g_mk_was_hit || (g_mk_hp >= 0 && hp < g_mk_hp)) && hp > 0) {
+                if (hp >= mx) wr32(D->hero + 0x24CCu, (uint32_t)(mx - 1)), g_mk_lowered = 1; /* the hit all Overhealth's: the game's check sees one */
+                mk_lend(st, 13);
+                log_("Maktar: hit in a no-hit challenge: the game's own fail", 0);
+            }
+            if (c->secs) { /* the run is the 60-kill slot's: its HUD and time out, its count of frames written as the time left */
+                int F = D == &DISCS[2] ? 50 : 60, n;
+                mk_lend(st, 5);
+                if (rd8(g_mk_ctrl + 0xBEu) & 1u) { /* in the state (its first tick done) */
+                    n = ++g_mk_t + 1; /* the next tick's */
+                    wr32(st + 0xD4u, (uint32_t)(n >= c->secs * F ? 60 * F : F * (n / F) - (c->secs - 60) * F - 1));
+                }
+            }
             g_mk_hp = hp;
-        } else g_mk_hp = -1;
+        } else g_mk_hp = -1, g_mk_t = 0;
         g_mk_was_hit = 0;
         if (state == 4 || state == 6 || state == 7) {
             g_mk_wins[MK[g_mk_k].save] = rd8(mk_flags() + MK_SAVE[MK_S]);
@@ -265,30 +281,6 @@ static void maktar_tick(void) {
         wr16(st + 0x118u, MK_S);
         if (rd16(st + 0x11Au) < 2) wr16(st + 0x11Au, 2); /* the game's cursor held */
     }
-}
-/* The time left (1.0.7): the game's challenge HUD's seconds (limit - frames / 60) in its font (the crystal count's,
- * flags 0), white, at the top's middle; the line hud_tick would have otherwise (hudbox.h). */
-static int mk_clock(void) {
-    char line[32];
-    int n = 0;
-    uint32_t st;
-    if (!g_mk_run || !MK[g_mk_k].frames || !g_mk_ctrl || rd8(g_mk_ctrl + 0x20u) != 8 || !in_ram(st = rd32(g_mk_ctrl + 0x68u)) ||
-        !g_api->hud_text_set || (int32_t)rd32(R(D->game_mode)) != 0) {
-        if (g_mk_clock_on) g_mk_clock_on = 0, g_api->hud_text_set(g_mod, 0, 0);
-        return 0;
-    }
-    {
-        openrac_hud_text t;
-        int j, left = MK[g_mk_k].frames / 60 - (int32_t)rd32(st + 0xD4u) / 60;
-        for (j = 0; j < (int)sizeof t; j++) ((uint8_t*)&t)[j] = 0;
-        n = sappend(line, n, sizeof line, "Time Left: "), put_int(line, &n, left < 0 ? 0 : left), line[n] = 0;
-        for (j = 0; line[j] && j < 31; j++) t.text[j] = line[j];
-        t.x = 0.5f, t.y = 0.09f, t.scale = 1.0f;
-        t.rgba[0] = t.rgba[1] = t.rgba[2] = 240, t.rgba[3] = 255;
-        g_api->hud_text_set(g_mod, &t, 1);
-    }
-    g_mk_clock_on = 1;
-    return 1;
 }
 static int32_t mk_text_hook(int32_t id) {
     if ((g_mk_page || g_mk_run) && g_mk_name_id >= 0 && id == g_mk_name_id && g_guest_text)

@@ -118,7 +118,7 @@ static void oh_reset(void) { g_oh_max = 0, g_oh_hp_was = -1, g_oh_dead = 0, g_oh
 static void pool_damage(int32_t amount) {
     int was = oh_hp(), lost, give;
     take_damage(amount);
-    if (g_mk_nohit && was - oh_hp() > 0) { g_mk_was_hit = 1; return; } /* 1.0.7: a hit in a no-hit challenge is the game's health's, so its check sees it (maktar.h) */
+    if (g_mk_nohit && was - oh_hp() > 0) g_mk_was_hit = 1; /* 1.0.7: a hit in a no-hit Maktar challenge, Overhealth's too (maktar.h) */
     if (g_oh_pool <= 0 || !oh_on() || (lost = was - oh_hp()) <= 0) return;
     give = lost < g_oh_pool ? lost : g_oh_pool;
     wr32(D->hero + 0x24CCu, (uint32_t)(oh_hp() + give)), g_oh_pool -= give;
