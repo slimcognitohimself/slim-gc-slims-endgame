@@ -1,0 +1,35 @@
+# Changes since 1.0.5
+
+## Features
+
+- **Maktar Arena:** three new challenges: The Blitz!, the 90-second Timed Tag Team and Smackdown, each with its own rules.
+  - The Timed Tag Team shows each boss's health bar, and its time left on the ROUND panel.
+  - Rewards: The Annual Tournament 25,000 bolts, the Timed Tag Team 10,000, The Blitz! 5,000.
+- **Raritanium counter:** a counter for Raritanium mined in the Mining Vehicle on Tabora and Grelbin, drawn in the game's own HUD style and font.
+- **Endgame on the Specials page** (pause menu):
+  - Death Tracker: deaths for this game and each save on the card, with each save's mode (Casual or Hardcore).
+  - Platinum Weapons and Gold Weapons: what every Platinum and Gold weapon does, on scrolling pages.
+- **Texture packs:** the tier borders now work with a texture pack's weapon icons. With Texture Pack Weapon Icons on, bordered copies of your pack's own icons are added to your pack and show from the next start.
+- **No Blitz Cannon Screen Flash** and **No Zodiac Screen Flash** settings (on by default): the white flash over the whole screen when they fire is removed.
+- Tier borders are thinner (1.5 pixels, was 2).
+- The tiered Clank Shocker's icon uses the Clank Zapper's white.
+- **Walloper:** its punch now does the damage of its version (V1 3, Mega 30, the tiers their own); the game always did 3.
+- **Wrench:** hits on enemies and bosses scale with Challenge Mode's enemy health from Challenge Mode 3 on.
+- Kills finished by the mod's own hits give XP to the weapon that made them; run-kill XP keeps rising with the catch-up bonus.
+- The Mini-Nuke's lingering field reaches 6 units, as the blast does.
+- Damage in the Clank sections is no longer scaled.
+- Oozla's Gold Bolt drops 1 unit off the crates.
+- The difficulty prompt waits for 150 frames of actual play (scenes, menus and dialogs don't count).
+
+## Fixes
+
+- **Overhealth** (health 81 to 400):
+  - It now appears and disappears with the rest of the Nanotech HUD (pausing, scenes, level loads, respawns).
+  - Hits it takes now fail no-hit challenges: The Blitz!, Dodge Chainblade and Wrench Expert.
+  - The XP bar sits in the meter's own place.
+- Crash entering the Mining Vehicle on Tabora (with Model Swap Framework also on): the Platinum Weapons Vendor overran another object's data.
+- Stray "A" letters drawn on screen.
+- The Raritanium count not showing in the Mining Vehicle.
+- The Timed Tag Team's time on the ROUND panel not showing.
+- "&" drew as the Cross button; the weapon descriptions page didn't scroll and its text didn't fit.
+- The Gold Bolt light is removed.
