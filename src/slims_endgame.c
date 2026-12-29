@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.12"
+#define SE_VERSION "1.0.13"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -1510,8 +1510,16 @@ static uint32_t version_color(int32_t kind) {
     return c;
 }
 
+/* The game's first version's colour (Item_VersionColor kind 0): the white the Zodiac's and RYNO II's emblems keep. */
+static uint32_t white_tint(void) { return g_version_color_original ? g_version_color_original(0) & 0xFFFFFFu : 0u; }
 static void item_colors(int32_t id, uint32_t first, uint32_t second, uint32_t tint) {
     g_colors_original(id, first, second, tint);
+    /* 1.0.12 (the user): the Hyper (to Experimental) Clank Shocker's bordered emblem in the Clank Zapper's white, not the
+     * Shocker's orange, which is too near the Hyper border's colour (its border was worked out for this tint: em_tint) */
+    if (tint && id == 9 && tiered(9) && g_tier[9] < 5 && tw_of(9) >= 0 && g_em_tint[tw_of(9)]) {
+        wr32(tint, (rd32(tint) & 0xFF000000u) | g_em_tint[tw_of(9)]);
+        return;
+    }
     /* 0.0.75: Hyper to Experimental have a border in their emblem's picture instead (emblems.h); the solid
      * colour stays for Carbonox and up, and for an emblem that got no border */
     if (tint && id > 0 && id < ITEM_COUNT && tiered(id) && (g_tier[id] >= 5 || tw_of(id) < 0 || !g_em_tint[tw_of(id)])) {

@@ -108,9 +108,12 @@ static int em_build(int x, uint32_t pd, const uint8_t* px, uint32_t opd, uint32_
     }
     return 1;
 }
+static uint32_t white_tint(void); /* slims_endgame.c */
 static uint32_t em_tint(int item) { /* the weapon's emblem tint now, 0x00BBGGRR: Platinum or Gold, else the game's */
     uint32_t s, saved, c;
     if (g_effective & bit(item)) return ICON_OF(item) & 0xFFFFFFu;
+    if (item == 9 && tiered(9) && white_tint()) return white_tint(); /* 1.0.12 (the user): the tiered Clank Shocker in the
+                                                                    * Clank Zapper's white, as the Zodiac and RYNO II keep theirs */
     s = g_api->stack_push(16, &saved);
     wr32(s, 0), wr32(s + 4u, 0), wr32(s + 8u, 0);
     g_colors_original(item, s, s + 4u, s + 8u);

@@ -166,27 +166,44 @@ static void mk_lend(uint32_t st, int slot) { /* the run the game's slot for its 
  * shows its time: the panel's text is sprintf(g_str_hud_round_name_format "%d/%d", wave, waves), so that format is
  * written as the seconds left (no %: sprintf copies it), as the game's 60-kill timer counts them (limit - frames / 60,
  * PAL 50), and its label (TEXT_ROUND) reads the game's own TEXT_TIME_LEFT; both put back when the run ends. The
- * format: level 2's data (v1.01 0x1B1430, v2.00 0x1B1450, PAL 0x1B14C0), checked for "%d/%d". */
+ * format: level 2's data (v1.01 0x1B1430, v2.00 0x1B1450, PAL 0x1B14C0; 1.0.12: looked up by the v1.01 name first, as
+ * the port catalogues level data), checked for "%d/%d" or "%d / %d", its 8 bytes kept and put back. */
 static const uint32_t MK_ROUND_FMT[3] = {0x1B1430u, 0x1B1450u, 0x1B14C0u};
 static const int32_t MK_TEXT_ROUND[3] = {0x2F60, 0x2DF6, 0xE85}, MK_TEXT_TIME_LEFT[3] = {0x2F63, 0x2DF9, 0xE88};
 static uint32_t g_mk_fmt; /* the format while it carries the time, 0 none */
+static uint8_t g_mk_fmt_orig[8]; /* its own bytes, put back */
 static int g_mk_secs = -1;
+static int mk_is_fmt(uint32_t a) { /* "%d/%d" or "%d / %d" (1.0.12: the user's screenshot shows "1 / 1"; 1.0.10 looked for "%d/%d" alone) */
+    static const char* const F[2] = {"%d/%d", "%d / %d"};
+    int f, k;
+    for (f = 0; f < 2; f++) {
+        for (k = 0; F[f][k] && rd8(a + (uint32_t)k) == (uint8_t)F[f][k]; k++) {}
+        if (!F[f][k] && !rd8(a + (uint32_t)k)) return 1;
+    }
+    return 0;
+}
 static void mk_time_text(int secs) { /* -1: the game's own back */
     uint32_t a;
     int k, n = 0;
     char t[8];
     if (secs < 0) {
-        if (g_mk_fmt && g_level == 2) for (k = 0; k < 6; k++) wr8(g_mk_fmt + (uint32_t)k, (uint8_t)"%d/%d"[k]);
+        if (g_mk_fmt && g_level == 2) for (k = 0; k < 8; k++) wr8(g_mk_fmt + (uint32_t)k, g_mk_fmt_orig[k]);
         g_mk_fmt = 0, g_mk_secs = -1;
         return;
     }
     if (!g_mk_fmt) {
-        uint32_t c = g_api->relocate_level_data ? g_api->relocate_level_data(2, MK_ROUND_FMT[D - DISCS]) : 0;
-        for (a = c - 0x100u; in_ram(c) && a <= c + 0x100u && !g_mk_fmt; a += 4u) {
-            for (k = 0; k < 6 && rd8(a + (uint32_t)k) == (uint8_t)"%d/%d"[k]; k++) {}
-            if (k == 6) g_mk_fmt = a;
+        static int told = -9;
+        int i;
+        for (i = 0; i < 3 && !g_mk_fmt; i++) { /* the port's level data by the v1.01 name (as mk_find_table), the disc's own, raw */
+            uint32_t c = i == 2 ? MK_ROUND_FMT[D - DISCS] : g_api->relocate_level_data ? g_api->relocate_level_data(2, i ? MK_ROUND_FMT[D - DISCS] : 0x1B1430u) : 0;
+            for (a = c - 0x400u; in_ram(c) && a <= c + 0x400u && !g_mk_fmt; a += 4u)
+                if (mk_is_fmt(a)) g_mk_fmt = a;
         }
-        if (!g_mk_fmt) return;
+        if (!g_mk_fmt) {
+            if (told != g_level) told = g_level, log_("Maktar: the ROUND panel's format not found (no time shown there)", 0);
+            return;
+        }
+        for (k = 0; k < 8; k++) g_mk_fmt_orig[k] = rd8(g_mk_fmt + (uint32_t)k);
     }
     if (secs == g_mk_secs) return;
     g_mk_secs = secs, put_int(t, &n, secs > 99 ? 99 : secs), t[n] = 0;
