@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.19"
+#define SE_VERSION "1.0.20"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -3941,7 +3941,7 @@ static void read_settings(void* user) {
     (void)user;
     S.refund = g_api->setting_bool(g_mod, "slim_refund");
     S.rar = g_api->setting_bool(g_mod, "raritanium_x3");
-    S.blitz_flash = g_api->setting_bool(g_mod, "blitz_flash_off"), S.zodiac_flash = g_api->setting_bool(g_mod, "zodiac_flash_off"); /* 1.0.17: flash_gate */
+    S.blitz_flash = g_api->setting_bool(g_mod, "blitz_flash_off"), S.zodiac_flash = g_api->setting_bool(g_mod, "zodiac_flash_off"); /* 1.0.17: flash_post (bronze.h) */
     S.pack_icons = g_api->setting_bool(g_mod, "pack_icons"); /* 1.0.14: a texture pack's weapon icons (emblems.h) */
     S.hud_edges = g_api->setting_bool(g_mod, "hud_edges"); /* 1.0.6: OpenRAC's HUD at Edges (the Raritanium counter follows) */
     S.vehicle = g_api->setting_bool(g_mod, "mining_vehicle");
@@ -5086,8 +5086,11 @@ static void pvs_run(void) {
  * The same place in the tick: after the mobys' updates, before the picture. */
 static openrac_rac2_Hero_Update g_speed_original;
 static void bronze_glow(void);
+static void flash_pre(void), flash_post(void); /* bronze.h: the Blitz Cannon's and the Zodiac's screen flashes (1.0.20) */
 static void approach_speed(void) {
+    flash_pre();
     g_speed_original();
+    if ((int32_t)rd32(R(D->game_mode)) == 0) flash_post();
     if (g_pvs_slot >= 0 && (int32_t)rd32(R(D->game_mode)) == 0) pvs_run();
     if ((int32_t)rd32(R(D->game_mode)) == 0) disp_glow_run(); /* the Gold displays' aura, in the game's tick */
     bronze_glow(); /* 0.0.37: the Bronze coins' glow bronze (bronze.h) */
