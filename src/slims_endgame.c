@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.21"
+#define SE_VERSION "1.0.22"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -396,6 +396,8 @@ static void book_keep(const uint8_t* clock) {
 static void post_scaled(uint32_t victim, uint32_t request);
 static void hit_divide(uint32_t moby, uint32_t hit);
 static void xp_before(void);
+static int enemy(uint32_t m);
+static void posted_note(uint32_t victim, int item); /* 1.0.22: the Walloper's punch, for its kill's XP */
 static void xp_after(uint32_t moby, int item);
 static void rk_before(uint32_t moby); /* runkills.h: weapon XP by this run's kills */
 static void rk_raise(int64_t* w);
@@ -1844,6 +1846,15 @@ static uint32_t get_hit(uint32_t moby, uint32_t mask, int32_t keep) {
      * make_hit_descriptor(.., hero, 0x30000, 3.0f, ..), source class the glove's, 180), so the tiers'
      * damage written to its row did nothing. 1.0.6 (the user): every version's punch carries its row's figure
      * (V1 3, Mega 30, a tier its tier's), before the difficulty's division. */
+    /* 1.0.22 (a tester: a Hyper Gold Walloper gained no XP through all of Oozla): the punch names Ratchet as its
+     * source, and the game puts a kill down to moby_get_kind_slot(source): for Ratchet (class 0) that is the slot
+     * of weapon table record 49 (class 0, not a weapon; the v1.01 boot table), never the Walloper, so SetDeathBits
+     * paid the Walloper nothing. The punch is noted for its victim and record_death names the Walloper
+     * (posted_credit), as for the mod's own hits. Only at a tier (Hyper and up): below them the game's own
+     * versions stay as the game has them. */
+    if (hit && tiered(53) && moby != rd32(D->hero + 0x2290u) && rd32(hit + 0x20) == rd32(D->hero + 0x2290u) && rd16(hit + 0x2A) == 180 &&
+        (rd32(hit + 0x24) & 0x30000u) == 0x30000u && enemy(moby))
+        posted_note(moby, 53);
     if (hit && moby != rd32(D->hero + 0x2290u) && g_table && owns(53) && rd32(hit + 0x20) == rd32(D->hero + 0x2290u) &&
         rd16(hit + 0x2A) == 180 && (rd32(hit + 0x24) & 0x30000u) == 0x30000u && rdf(hit + 0x2C) == 3.0f &&
         rdf(row_of(53) + 0x70) > 0.0f && rdf(row_of(53) + 0x70) < 100000.0f)
@@ -2040,7 +2051,8 @@ static void posted_note(uint32_t victim, int item) {
 static void posted_credit(uint32_t moby) { /* before the game's SetDeathBits */
     uint32_t info = ryno_info(moby);
     int i;
-    if (!info || rd8(info + 0x17) != 0xFF || rd32(info + 0x18) != hero_moby()) return;
+    /* the last hitter Ratchet himself: the game's kind is none (0xFF) or record 49's slot (1.0.22), never a weapon */
+    if (!info || rd32(info + 0x18) != hero_moby()) return;
     for (i = 0; i < POSTED; i++)
         if (g_posted[i][0] == moby && g_now - (int)g_posted[i][2] <= 300 && g_posted[i][1] < 64u) {
             wr8(info + 0x17, (uint8_t)g_posted[i][1]);
