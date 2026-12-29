@@ -345,18 +345,18 @@ static int g_puff_swapped, g_puff_gated, g_puff_said = -2;
  *   rectangle while pvars s32 +0x28 flash_frames is not 0, nothing else reads it): set to 0. Class 1489 (blitz_gun_update,
  *   beam_draw_ring_and_core: the same while s32 +0x40 ticks is not 0, nothing else reads it): set to 0.
  * - Zodiac (class 3784, charging_weapon_update): in state 5 it registers gfx_draw_screen_flash_fade (four screen-wide
- *   rectangles added in grey 128 - 2 x pvars s32 +8, which is also the state's timer). The moby's pvars pointer (+0x68)
- *   is turned to a copy of its 0x20 bytes with +8 at 64 (grey 0: adds nothing) until its next update, before which it
- *   is put back, so the timer and the rest stay the game's. */
-static uint32_t g_fl_moby, g_fl_real, g_fl_copy;
-static int g_fl_level = -9;
+ *   rectangles added in grey 128 - 2 x pvars s32 +8, which is also the state's timer). After the update the timer is
+ *   kept and set to 64 (grey 0: adds nothing) until the gun's next update, before which it is put back. (1.0.17 turned
+ *   the pvars pointer to a copy instead: the user saw the flash still; 1.0.19 logs the gun's states once a level.) */
+static uint32_t g_fl_moby, g_fl_pv, g_fl_timer, g_fl_states;
+static int g_fl_level = -9, g_fl_said;
 static void flash_gate(int slot, int phase) {
-    uint32_t m = moby_base() + 0x100u * (uint32_t)slot, pv, k;
+    uint32_t m = moby_base() + 0x100u * (uint32_t)slot, pv;
     uint16_t c;
-    if (g_fl_level != g_level) g_fl_level = g_level, g_fl_moby = 0; /* a new level: nothing of ours left */
+    if (g_fl_level != g_level) g_fl_level = g_level, g_fl_moby = 0, g_fl_states = 0, g_fl_said = 0; /* a new level */
     if (phase != OPENRAC_MOBY_AFTER) {
-        if (g_fl_moby == m) { /* still the Zodiac with our copy (not a moby made in its slot since) */
-            if (rd32(m + 0x68u) == g_fl_copy && rd16(m + 0xAAu) == 3784) wr32(m + 0x68u, g_fl_real);
+        if (g_fl_moby == m) { /* the timer back before its update (still the Zodiac, its pvars) */
+            if (rd16(m + 0xAAu) == 3784 && rd32(m + 0x68u) == g_fl_pv) wr32(g_fl_pv + 8u, g_fl_timer);
             g_fl_moby = 0;
         }
         return;
@@ -365,15 +365,19 @@ static void flash_gate(int slot, int phase) {
     if (c != 2801 && c != 1489 && c != 3784) return;
     pv = rd32(m + 0x68u);
     if (!in_ram(pv)) return;
-    if (c == 2801 && S.blitz_flash) wr32(pv + 0x28u, 0);
-    else if (c == 1489 && S.blitz_flash) wr32(pv + 0x40u, 0);
-    else if (c == 3784 && S.zodiac_flash && rd8(m + 0x20u) == 5 && !g_fl_moby) {
-        if (!g_fl_copy && g_guest_text) { /* 0x20 bytes of the mod's own game memory, 16-aligned */
-            if ((g_fl_copy = (uint32_t)g_guest_text(g_mod, "ZodiacFlashOffZodiacFlashOffZodiacFlashOffZodiacFl"))) g_fl_copy = (g_fl_copy + 15u) & ~15u;
-        }
-        if (!in_ram(g_fl_copy)) return;
-        for (k = 0; k < 0x20u; k += 4u) wr32(g_fl_copy + k, rd32(pv + k));
-        wr32(g_fl_copy + 8u, 64u), wr32(m + 0x68u, g_fl_copy), g_fl_moby = m, g_fl_real = pv;
+    if (c == 3784 && rd8(m + 0x20u) < 32 && !(g_fl_states & 1u << rd8(m + 0x20u))) { /* 1.0.19: what the gun goes through, once a level */
+        char b[48];
+        int n = sappend(b, 0, sizeof b, "Zodiac gun: state ");
+        g_fl_states |= 1u << rd8(m + 0x20u), put_int(b, &n, rd8(m + 0x20u)), b[n] = 0, log_(b, 0);
+    }
+    if ((c == 2801 || c == 1489) && S.blitz_flash) {
+        uint32_t at = pv + (c == 2801 ? 0x28u : 0x40u);
+        if (rd32(at) && !(g_fl_said & 1)) g_fl_said |= 1, log_(c == 2801 ? "Blitz flash held back (class 2801)" : "Blitz flash held back (class 1489)", 0);
+        wr32(at, 0);
+    } else if (c == 3784 && S.zodiac_flash && rd8(m + 0x20u) == 5 && !g_fl_moby) {
+        if (!(g_fl_said & 2)) g_fl_said |= 2, log_("Zodiac flash held back (state 5)", 0);
+        g_fl_timer = rd32(pv + 8u), g_fl_pv = pv, g_fl_moby = m;
+        wr32(pv + 8u, 64u); /* grey 128 - 2 x 64 = 0 when the flash is drawn; its own value back before the next update */
     }
 }
 static int bronze_gate(void* user, int slot, int phase) {
