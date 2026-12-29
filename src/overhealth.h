@@ -138,62 +138,26 @@ static int g_oh_flash, g_oh_flash_from, g_oh_flash_n;
  * the bar is the meter's +0xF4 (limit +0x3C 146 wide, back colour +0x44 0x60442D00, size +4 its height [1], colours +0xC
  * 0x8049C1FF -> 0x80001EFF left to right over the filled part), at x = its x offset + the meter's x, y = (int)((its y
  * offset + the meter's y) x g_hud_scale + 0.5), 5 up in g_hud_mode 1. The four are read where the game's function loads
- * them (lui + lwc1 / lw, found in its code: v1.01 0x1AE798 31.0, 0x1B23A4, 0x1AE79C 39.0, 0x1B23A0). */
-static const uint32_t OH_BAR_FN[3] = {0x34AA30u, 0x34B770u, 0x34CBF8u};
-static uint32_t g_bar_ref[4];
-static int g_bar_refs = -1, g_bar_logged;
-static void oh_bar_refs(void) {
-    uint32_t fn = OH_BAR_FN[D - DISCS], hi[32], f[3] = {0, 0, 0}, im = 0;
-    int k, nf = 0;
-    for (k = 0; k < 32; k++) hi[k] = 0;
-    for (k = 0; k < 120 && in_ram(fn + 4u * (uint32_t)k); k++) {
-        uint32_t w = rd32(fn + 4u * (uint32_t)k), op = w >> 26, rs = w >> 21 & 31, rt = w >> 16 & 31, imm = (uint32_t)(int32_t)(int16_t)(w & 0xFFFF);
-        if (op == 0x0F) hi[rt] = (w & 0xFFFF) << 16;
-        else if (op == 0x31) { if (hi[rs] && nf < 3) f[nf++] = hi[rs] + imm; }
-        else if (op == 0x23) { if (hi[rs] && nf >= 1 && !im) im = hi[rs] + imm; hi[rt] = 0; }
-    }
-    g_bar_refs = nf == 3 && im && f[1] == im + 4u && f[2] == f[0] + 4u;
-    if (g_bar_refs) g_bar_ref[0] = f[0], g_bar_ref[1] = f[1], g_bar_ref[2] = f[2], g_bar_ref[3] = im;
-    log_(g_bar_refs ? "XP bar: the game's place found" : "XP bar: the game's place not found, its v1.01 numbers used", 0);
-}
-static float oh_ref(int i, float lo, float hi_, float dflt) {
-    float v;
-    if (g_bar_refs != 1) return dflt;
-    v = rdf(R(g_bar_ref[i]));
-    if (!(v > lo && v < hi_)) v = rdf(g_api->relocate_level_data(g_level, g_bar_ref[i]));
-    return v > lo && v < hi_ ? v : dflt;
-}
+ * them. 1.0.8: the port keeps no game code in guest memory and moves the globals, so the 0.0.103 search of
+ * meter_update_experience's code never found them ("XP bar: the game's place not found" in every log): the v1.01
+ * figures it fell back to are used outright (x 31, y 39, scale the screen's 448 / its height, mode 0; the same three
+ * discs; the log line of them gone), and the bar is OH_BAR_UP higher than they give: measured on the user's capture (29 Dec, 3840 x 2160: ours
+ * 2 of its pixels under the meter's slot, 2.92 of its pixels a unit of 448). */
+#define OH_BAR_UP 0.7f
 static void oh_bar(uint32_t m, float frac, oh_snap* s) {
     uint32_t bar = m + 0xF4u, pos = rd32(m + 8u), size = rd32(bar + 4u), fill = rd32(bar + 0xCu);
-    float xoff, yoff, sc, x, y, h, lim, u;
-    int mode, iy;
+    float sc = 448.0f / s->screen_h, x, iy, h, lim; /* the game's picture is then 448 tall, the overlay's */
     if (!in_ram(pos)) return;
-    if (g_bar_refs < 0) oh_bar_refs();
-    xoff = oh_ref(0, 0.0f, 512.0f, 31.0f), sc = oh_ref(1, 0.3f, 3.0f, 448.0f / s->screen_h), yoff = oh_ref(2, 0.0f, 448.0f, 39.0f);
-    mode = g_bar_refs == 1 ? (int32_t)rd32(R(g_bar_ref[3])) : 0;
     lim = (float)(int32_t)rd32(bar + 0x3Cu);
     if (!(lim > 50.0f && lim < 400.0f)) lim = 146.0f;
     h = in_ram(size) ? rdf(size + 4u) : 0.0f;
     if (!(h >= 1.0f && h < 16.0f)) h = (float)(int)(3.0f * sc + 0.5f);
-    x = xoff + rdf(pos), y = (yoff + rdf(pos + 4u)) * sc + 0.5f;
-    iy = mode == 1 ? (int)(y - 5.0f) : (int)y;
-    u = 448.0f / (s->screen_h * sc); /* the game's picture (sh x g_hud_scale tall) to the overlay's 448 */
+    x = 31.0f + rdf(pos), iy = (float)(int)((39.0f + rdf(pos + 4u)) * sc + 0.5f);
     s->bx0 = (float)(int)x, s->bx1 = (float)(int)(x + lim), s->bxf = (float)(int)(x + lim * frac);
-    s->by0 = (float)iy * u, s->by1 = (float)(int)((float)iy + h) * u;
+    s->by0 = iy - OH_BAR_UP, s->by1 = (float)(int)(iy + h) - OH_BAR_UP;
     s->fill0 = in_ram(fill) && rd32(fill) ? rd32(fill) : 0x8049C1FFu, s->fill1 = in_ram(fill) && rd32(fill + 4u) ? rd32(fill + 4u) : 0x80001EFFu;
     s->back = rd32(bar + 0x44u) ? rd32(bar + 0x44u) : 0x60442D00u;
     s->bar = 1;
-    if (!g_bar_logged) { /* once a run: the numbers it was placed by */
-        char b[160];
-        int n = sappend(b, 0, sizeof b, "XP bar x100: meter ");
-        g_bar_logged = 1;
-        put_int(b, &n, (int)(rdf(pos) * 100.0f)), n = sappend(b, n, sizeof b, " "), put_int(b, &n, (int)(rdf(pos + 4u) * 100.0f));
-        n = sappend(b, n, sizeof b, ", offsets "), put_int(b, &n, (int)(xoff * 100.0f)), n = sappend(b, n, sizeof b, " "), put_int(b, &n, (int)(yoff * 100.0f));
-        n = sappend(b, n, sizeof b, ", hud scale "), put_int(b, &n, (int)(sc * 100.0f)), n = sappend(b, n, sizeof b, " mode "), put_int(b, &n, mode);
-        n = sappend(b, n, sizeof b, ", screen height "), put_int(b, &n, (int)(s->screen_h * 100.0f));
-        n = sappend(b, n, sizeof b, ", height "), put_int(b, &n, (int)(h * 100.0f)), n = sappend(b, n, sizeof b, ", y "), put_int(b, &n, (int)(s->by0 * 100.0f));
-        b[n] = 0, log_(b, 0);
-    }
 }
 static volatile oh_snap g_oh_s;
 static const uint32_t OH_METER[3] = {0x7E8u, 0x808u, 0x808u};
@@ -207,7 +171,7 @@ static int oh_shape_hidden(uint32_t res, int id) { /* another mod has set the sh
         }
     return 0;
 }
-static int g_oh_calm, g_oh_phase = -1, g_oh_have;
+static int g_oh_calm, g_oh_have;
 static uint32_t g_oh_loads;
 static float g_oh_at[3];
 static void oh_calm_tick(void) { /* the Nanotech Bar's calm_tick */
@@ -218,10 +182,11 @@ static void oh_calm_tick(void) { /* the Nanotech Bar's calm_tick */
     for (k = 0; k < (int)sizeof pose; k++) ((uint8_t*)&pose)[k] = 0;
     ps.size = sizeof ps, pose.size = sizeof pose;
     if (!g_api->play_status || g_api->play_status(&ps) != OPENRAC_HOOK_OK) { g_oh_calm = 60; return; }
-    if (ps.phase != OPENRAC_PLAY_PLAYING && ps.phase != OPENRAC_PLAY_MENU) held = 1;
-    if (g_oh_phase == OPENRAC_PLAY_MENU && ps.phase == OPENRAC_PLAY_PLAYING) held = 1;
+    /* 1.0.8 (the user's capture: Overhealth back about a second after the pips on leaving the pause menu): no hold
+     * for a menu or a scene any more (each was 60 ticks hidden after it); since 1.0.7 Overhealth is drawn only in the
+     * ticks the game draws its pips, which covers both. Loads and far jumps (a respawn) still hold. */
     if (ps.loads != g_oh_loads) held = 1, g_oh_have = 0;
-    g_oh_phase = ps.phase, g_oh_loads = ps.loads;
+    g_oh_loads = ps.loads;
     if (g_api->hero_pose && g_api->hero_pose(&pose) == OPENRAC_HOOK_OK) {
         float dx = pose.position[0] - g_oh_at[0], dy = pose.position[1] - g_oh_at[1], dz = pose.position[2] - g_oh_at[2];
         if (g_oh_have && dx * dx + dy * dy + dz * dz > 36.0f) held = 1;
