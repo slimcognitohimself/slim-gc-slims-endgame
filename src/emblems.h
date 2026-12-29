@@ -1,7 +1,7 @@
 /* --- the tier borders on the weapon emblems (0.0.75) ------------------------------------------- *
  * The user (20 Dec): a Hyper, Seraph, Quantum or Experimental weapon's emblem (the HUD's, the quick
  * select's, the weapon vendors', the Weapons screen's) keeps its own colour (Platinum, Gold or the
- * game's) with a 2-pixel border of the tier's colour round it, corners rounded, in place of the whole
+ * game's) with a 1.5-pixel border (1.0.14; 2 before) of the tier's colour round it, corners rounded, in place of the whole
  * emblem in the tier's colour. Carbonox and up keep their solid colour.
  *
  * The border is drawn into the emblem's picture, so every place the game draws the emblem has it. The
@@ -88,9 +88,12 @@ static int em_build(int x, uint32_t pd, const uint8_t* px, uint32_t opd, uint32_
         int m = 0, y = i >> 5, xx = i & 31;
         for (dy = -2; dy <= 2; dy++)
             for (dx = -2; dx <= 2; dx++)
-                if ((dx * dx != 4 || dy * dy != 4) && y + dy >= 0 && y + dy < 32 && xx + dx >= 0 && xx + dx < 32 &&
-                    g_em_a[(y + dy) * 32 + xx + dx] > m)
-                    m = g_em_a[(y + dy) * 32 + xx + dx];
+                if ((dx * dx != 4 || dy * dy != 4) && y + dy >= 0 && y + dy < 32 && xx + dx >= 0 && xx + dx < 32) {
+                    /* 1.0.14 (the user: a touch thinner): 1.5 texels, the second ring at half its alpha (was 2 whole) */
+                    int v = g_em_a[(y + dy) * 32 + xx + dx];
+                    if (dx * dx == 4 || dy * dy == 4) v /= 2;
+                    if (v > m) m = v;
+                }
         g_em_d[i] = (uint8_t)m;
     }
     for (i = 0; i < 1024; i++) {
@@ -143,6 +146,13 @@ static void em_apply(const em_tab* t) {
     em_restore(t);
     g_em_hdr = h;
     for (w = 0; w < TIER_WEAPONS; w++) g_em_tint[w] = 0;
+    if (S.pack_icons) { /* 1.0.14 (the user): a texture pack's weapon icons. OpenRAC finds a pack's picture by the hash of the
+                         * emblem's own texels (texture_pack::image_hash), which a border changes: with the setting on, no
+                         * border is drawn in, so the pack's icons show; Hyper to Experimental take their tier's solid colour
+                         * (item_colors), as Carbonox and up do */
+        log_("Tier borders: off (Texture Pack Weapon Icons on): tiers shown by their solid colour", 0);
+        return;
+    }
     /* the palettes only bank 1's pictures use, and the entries they use */
     for (x = 0; x < EM_PALS; x++) {
         g_em_ok[x] = em_in1(pa, p0 + x);

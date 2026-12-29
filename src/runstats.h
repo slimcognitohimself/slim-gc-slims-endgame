@@ -517,26 +517,36 @@ static void rs_tick(void) {
 }
 
 /* --- the pause menu's Specials page (1.0.5; OpenRAC's 1.43 interface: ui_specials_item, OPENRAC_UI_LIST) ----
- * "Slim's Endgame" under the game's own Specials items (OpenRAC's "Mods" row when other mods add theirs): the
- * deaths of the game in play and of each save on the memory card, as their records keep them (the slot's save
- * holds its clock; the record under it). Read as the page opens. */
-static int g_rs_page = -1;
-static char g_rs_val[5][32];
+ * 1.0.14 (the user): "Endgame" (the Mods list's font drops the apostrophe of "Slim's": the small font's ' is its
+ * comma raised 7, cut by the list's rows) opens a page of two: the Death Tracker (the deaths of the game in play
+ * and of each save on the memory card, as their records keep them, with the save's mode) and the Platinum and Gold
+ * weapons' descriptions (the manifest's, as the launcher's settings show them). Read as each page opens. */
+static int g_rs_page = -1, g_rs_root = -1, g_rs_wpage = -1;
+static char g_rs_val[5][40];
 static const char* g_rs_choice[5];
 static openrac_ui_item g_rs_items[5];
-static void rs_deaths_text(char* b, uint32_t deaths, int part) {
+static const char* const RS_MODE[3] = {"", "  Casual", "  Hardcore"};
+static void rs_deaths_text(char* b, uint32_t deaths, int mode) {
     int n = 0;
-    put_int_(b, 32, &n, (int)deaths);
-    n = sappend(b, n, 32, deaths == 1 ? " death" : " deaths");
-    if (part) n = sappend(b, n, 32, " (part way)");
+    put_int_(b, 40, &n, (int)deaths);
+    n = sappend(b, n, 40, deaths == 1 ? " death" : " deaths");
+    n = sappend(b, n, 40, RS_MODE[mode >= 0 && mode <= 2 ? mode : 0]);
     b[n] = 0;
+}
+static int rs_mode_of(const uint8_t* clock) { /* a save's mode from the book of tiers, by its clock: 0 not known */
+    int i, k;
+    for (i = 0; i < g_tbook_n; i++) {
+        for (k = 0; k < 8 && g_tbook[i][k] == clock[k]; k++) {}
+        if (k == 8) return (g_tbook[i][TREC - 1] & 3) <= 2 ? g_tbook[i][TREC - 1] & 3 : 0;
+    }
+    return 0;
 }
 static void rs_page_fill(void) {
     static const char* const LABEL[5] = {"This game", "Save 1", "Save 2", "Save 3", "Save 4"};
     openrac_ui_content c;
     int s, k, i;
     if (g_rs_n < 0) rs_file(0);
-    rs_deaths_text(g_rs_val[0], g_rs.deaths, (int)(g_rs.flags & 1u));
+    rs_deaths_text(g_rs_val[0], g_rs.deaths, g_mode);
     for (s = 0; s < 4; s++) {
         size_t n = g_api->save_read ? g_api->save_read(s, g_hc_save, sizeof g_hc_save) : 0, a;
         int found = -1;
@@ -555,7 +565,7 @@ static void rs_page_fill(void) {
         else {
             rs_t r;
             copy_bytes(&r, g_rs_book[found] + 8, sizeof r);
-            rs_deaths_text(g_rs_val[s + 1], r.deaths, (int)(r.flags & 1u));
+            rs_deaths_text(g_rs_val[s + 1], r.deaths, rs_mode_of(g_rs_book[found]));
         }
     }
     for (k = 0; k < 5; k++) {
@@ -563,20 +573,96 @@ static void rs_page_fill(void) {
         g_rs_items[k].kind = OPENRAC_UI_CHOICE, g_rs_items[k].flags = 0, g_rs_items[k].label = LABEL[k];
         g_rs_items[k].choices = &g_rs_choice[k], g_rs_items[k].choice_count = 1, g_rs_items[k].choice = 0;
     }
-    c.size = sizeof c, c.title = "Slim's Endgame: Deaths", c.items = g_rs_items, c.item_count = 5, c.footer = 0, c.footer_count = 0;
+    c.size = sizeof c, c.title = "Death Tracker", c.items = g_rs_items, c.item_count = 5, c.footer = 0, c.footer_count = 0;
     g_api->ui_set(g_mod, g_rs_page, &c);
 }
 static void rs_page_fn(void* user, int page, const openrac_ui_event* e) {
     (void)user, (void)page;
     if (e && e->kind == OPENRAC_UI_SHOW) rs_page_fill();
 }
+/* The weapons' descriptions: each name, then its description in lines of at most RS_WRAP characters. */
+static const char* const RS_WD[21][2] = {
+    {"Platinum Heavy Lancer", "Knockback on first and every fifth hit on a target."},
+    {"Platinum Mini-Nuke", "4 seconds of DOT AOE"},
+    {"Platinum Multi-Star", "Move while firing and blades fly longer and hit more times."},
+    {"Platinum HK22 Gun", "Intelligent non-wasteful targeting and small AOE."},
+    {"Platinum Vaporizer", "3 shot burst fire and increased range."},
+    {"Platinum Megaturret Glove", "Doubled rate of fire. tripled missile velocity, kills with a turret refresh that turret to full lifespan / ammo for free."},
+    {"Platinum Blitz Cannon", "Kills stack fire rate and have a chance to return ammo."},
+    {"Platinum Kilonoid", "Consecutive hits on the same target without switching targets stack fire rate and damage."},
+    {"Platinum Meteor Gun", "Straight firing, quadrupled velocity and range."},
+    {"Platinum Heavy Bouncer", "Bomblets are less fragile and wasteful and if they don't find a target or explode by their normal expiry they launch at high speed towards the nearest enemy."},
+    {"Platinum Megarocket Cannon", "Massively improved AOE."},
+    {"Platinum Plasma Storm", "At the end of a plasma orb's life it fires tendrils once more at all enemies in range regardless of if it's hit them before."},
+    {"Platinum Tetrabomb Gun", "Mines fly twice as fast (This has more utility than you might think and this weapon does NOT need more of a buff."},
+    {"Platinum Tankbot Glove", "Doubled lifespan and touching enemies no longer self-destructs."},
+    {"Platinum Black Sheepinator", "50% range increase."},
+    {"Platinum Tesla Barrier", "Stores a portion of all damage absorbed and dealt by the shield in a pool that releases violently when the it breaks."},
+    {"Gold Visibomb", "AOE increase and enemies that take Visibomb damage take increased damage from all sources for a short time."},
+    {"Gold Tesla Claw", "More efficient damage speed and multiplied chaining."},
+    {"Gold Decoy Glove", "Health increase based on the amount of aggro'd enemies and actually decent explosive damage on expiry."},
+    {"Gold Bomb Glove", "Kills throw a second bomb at the nearest enemy."},
+    {"Gold Walloper", "Each kill gives 10% more damage, a 10% faster punch and 10% more reach for 30 s, stacking."},
+};
+#define RS_WRAP 34
+#define RS_WLINES 160
+static char g_rs_wtext[RS_WLINES][RS_WRAP + 1];
+static openrac_ui_item g_rs_witems[RS_WLINES];
+static void rs_wpage_fill(void) {
+    openrac_ui_content c;
+    int w, n = 0;
+    for (w = 0; w < 21 && n < RS_WLINES - 2; w++) {
+        const char* t = RS_WD[w][1];
+        if (w) g_rs_wtext[n][0] = 0, n++; /* a blank row between weapons */
+        sappend(g_rs_wtext[n], 0, RS_WRAP + 1, RS_WD[w][0]), n++;
+        while (*t && n < RS_WLINES) { /* the description, indented, cut at a space */
+            const int room = RS_WRAP - 3;
+            int len = 0, cut = 0;
+            while (t[len] && len < room) { if (t[len] == ' ') cut = len; len++; }
+            if (t[len] && cut) len = cut;
+            copy_bytes(g_rs_wtext[n], "   ", 3), copy_bytes(g_rs_wtext[n] + 3, t, (size_t)len), g_rs_wtext[n][3 + len] = 0;
+            t += len;
+            while (*t == ' ') t++;
+            n++;
+        }
+    }
+    for (w = 0; w < n; w++) {
+        g_rs_witems[w].kind = OPENRAC_UI_TEXT, g_rs_witems[w].flags = 0, g_rs_witems[w].label = g_rs_wtext[w];
+        g_rs_witems[w].choices = 0, g_rs_witems[w].choice_count = 0, g_rs_witems[w].choice = 0;
+    }
+    c.size = sizeof c, c.title = "Platinum & Gold Weapons", c.items = g_rs_witems, c.item_count = (uint32_t)n, c.footer = 0, c.footer_count = 0;
+    g_api->ui_set(g_mod, g_rs_wpage, &c);
+}
+static void rs_wpage_fn(void* user, int page, const openrac_ui_event* e) {
+    (void)user, (void)page;
+    if (e && e->kind == OPENRAC_UI_SHOW) rs_wpage_fill();
+}
+static void rs_root_fn(void* user, int page, const openrac_ui_event* e) {
+    static const char* const LABEL[2] = {"Death Tracker", "Platinum & Gold Weapons"};
+    static openrac_ui_item items[2];
+    openrac_ui_content c;
+    int k;
+    (void)user, (void)page;
+    if (!e) return;
+    if (e->kind == OPENRAC_UI_SHOW) {
+        for (k = 0; k < 2; k++)
+            items[k].kind = OPENRAC_UI_BUTTON, items[k].flags = 0, items[k].label = LABEL[k], items[k].choices = 0, items[k].choice_count = 0, items[k].choice = 0;
+        c.size = sizeof c, c.title = "Endgame", c.items = items, c.item_count = 2, c.footer = 0, c.footer_count = 0;
+        g_api->ui_set(g_mod, g_rs_root, &c);
+    } else if (e->kind == OPENRAC_UI_CHOOSE && g_api->ui_open) {
+        if (e->item == 0 && g_rs_page >= 0) g_api->ui_open(g_mod, g_rs_page);
+        else if (e->item == 1 && g_rs_wpage >= 0) g_api->ui_open(g_mod, g_rs_wpage);
+    }
+}
 static void rs_page_make(const openrac_api* api) { /* from openrac_mod_load */
     typedef int (*specials_fn)(openrac_mod*, const char*, int);
     specials_fn add = (specials_fn)entry(api, (uint32_t)offsetof(openrac_api, ui_specials_item), 43);
     if (!add || !api->ui_page || !api->ui_set) return; /* an OpenRAC before 1.43: no page */
+    g_rs_root = api->ui_page(g_mod, 0, rs_root_fn, 0);
     g_rs_page = api->ui_page(g_mod, OPENRAC_UI_LIST, rs_page_fn, 0);
-    if (g_rs_page < 0 || add(g_mod, "Slim's Endgame", g_rs_page) != OPENRAC_HOOK_OK) {
-        g_rs_page = -1;
+    g_rs_wpage = api->ui_page(g_mod, OPENRAC_UI_LIST, rs_wpage_fn, 0);
+    if (g_rs_root < 0 || add(g_mod, "Endgame", g_rs_root) != OPENRAC_HOOK_OK) {
+        g_rs_root = g_rs_page = g_rs_wpage = -1;
         log_("the Specials page could not be added", 0);
     }
 }
