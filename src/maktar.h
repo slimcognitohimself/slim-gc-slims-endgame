@@ -45,6 +45,8 @@ static const uint8_t MK_TOURNAMENT[30][11] = { /* per wave: A, B, Flamethrower, 
  *     tick the mod writes the count that shows the time left of its own (90 - ticks / 60), whole seconds as
  *     the game's; at the end the count that times it out. Back to the mod's slot when the run leaves state 8
  *     (the win's reward, 180 ticks on, is the mod's slot's).
+ *   The game's own Dodge Chainblade (12) and Wrench Expert (13) the same way: a hit Overhealth took all of leaves
+ *     the game's health at its max, so for its next tick it is 1 under (given back the tick after).
  * A win on that same tick (the wave's end is read first) stays the mod's: the reward and the win are counted
  * 180 ticks later (state 4), the slot put back by then. */
 #define MK_NOHIT 1
@@ -155,9 +157,8 @@ static void mk_unlend(uint32_t st) { /* 1.0.7: the slot lent for the game's chec
     if (g_level == 2 && g_mk_table) { /* a new level: its table and the run are gone */
         wr32(g_mk_table + 4u * (uint32_t)g_mk_lent, g_mk_lent_rec);
         if (in_ram(st) && (int16_t)rd16(st + 0x120u) == g_mk_lent) wr16(st + 0x120u, MK_S);
-        if (g_mk_lowered && (int32_t)rd32(D->hero + 0x24CCu) > 0) wr32(D->hero + 0x24CCu, rd32(D->hero + 0x24CCu) + 1u);
     }
-    g_mk_lent = -1, g_mk_lowered = 0;
+    g_mk_lent = -1;
 }
 static void mk_lend(uint32_t st, int slot) { /* the run the game's slot for its next tick, on the mod's record */
     if (g_mk_lent >= 0) return;
@@ -166,7 +167,6 @@ static void mk_lend(uint32_t st, int slot) { /* the run the game's slot for its 
 }
 static void mk_restore(void) {
     mk_unlend(g_mk_ctrl ? rd32(g_mk_ctrl + 0x68u) : 0);
-    g_mk_nohit = 0;
     if (!g_mk_swapped) return;
     if (g_level == 2 && g_mk_table) wr32(g_mk_table + 4u * MK_S, g_mk_orig_rec);
     wr8(mk_flags() + MK_SAVE[MK_S], g_mk_flag_orig);
@@ -211,6 +211,7 @@ static void maktar_pad(uint8_t* report, int size) {
 static void maktar_tick(void) {
     uint32_t m, end, st;
     int state;
+    g_mk_nohit = 0; /* set again below while a no-hit run is on (read by pool_damage in the game's next tick) */
     if (g_level != g_mk_level) { /* a new level: the flag put back (the level's table is gone) */
         mk_restore();
         g_mk_level = g_level, g_mk_ctrl = 0, g_mk_table = 0, g_mk_built = -1, g_mk_name_id = -1;
@@ -231,6 +232,18 @@ static void maktar_tick(void) {
     }
     st = rd32(g_mk_ctrl + 0x68u), state = rd8(g_mk_ctrl + 0x20u);
     if (!in_ram(st)) return;
+    if (g_mk_lowered) { /* the point taken for the game's check, given back */
+        if ((int32_t)rd32(D->hero + 0x24CCu) > 0) wr32(D->hero + 0x24CCu, rd32(D->hero + 0x24CCu) + 1u);
+        g_mk_lowered = 0;
+    }
+    if (!g_mk_run) { /* 1.0.7 (the user): the game's own no-hit challenges, Dodge Chainblade (12) and Wrench Expert (13): a hit
+                      * Overhealth took all of fails them too (the game's check, health under its max, sees 1 under it) */
+        int ch = (int16_t)rd16(st + 0x120u), hp = (int32_t)rd32(D->hero + 0x24CCu), mx = (int32_t)rd32(R(D->progress) + 0x10u);
+        g_mk_nohit = state == 8 && (ch == 12 || ch == 13);
+        if (g_mk_nohit && g_mk_was_hit && hp >= mx && hp > 0)
+            wr32(D->hero + 0x24CCu, (uint32_t)(mx - 1)), g_mk_lowered = 1, log_("Maktar: Overhealth took a hit in the game's no-hit challenge: the game's own fail", 0);
+        g_mk_was_hit = 0;
+    }
     if (g_mk_lent == 13 || state != 8 || !g_mk_run) mk_unlend(st);
     if (g_mk_run) { /* the run: to its end (back at the menu, or out) */
         const mk_challenge* c = &MK[g_mk_k];
