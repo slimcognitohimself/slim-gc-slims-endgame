@@ -39,12 +39,8 @@ static const uint8_t MK_TOURNAMENT[30][11] = { /* per wave: A, B, Flamethrower, 
  *     the run is that slot's (+0x120 13, the slot's record the mod's) and, when Overhealth took all of the hit
  *     (the game's health still at its max), the game's health is 1 under its max for that tick, given back
  *     the next with the slot.
- *   time: the whole run is the 60-kill slot's (+0x120 5, its record the mod's): its own HUD (TIME LEFT,
- *     ENEMIES KILLED, the game's font, place and size) and its time out at 60 s + 1 frame (TEXT_TIME_OUT). Its
- *     HUD shows 60 - frames / 60 (PAL 50) and the count goes up by 1 a tick before it is drawn, so after each
- *     tick the mod writes the count that shows the time left of its own (90 - ticks / 60), whole seconds as
- *     the game's; at the end the count that times it out. Back to the mod's slot when the run leaves state 8
- *     (the win's reward, 180 ticks on, is the mod's slot's).
+ *   time (1.0.9): the run stays the mod's slot (the boss bars and the ROUND panel, which shows the time: mk_time_text);
+ *     at its limit the game's 60-kill check times it out (one tick in slot 5 with 60 s of frames, +1 by the game).
  *   The game's own Dodge Chainblade (12) and Wrench Expert (13) the same way: a hit Overhealth took all of leaves
  *     the game's health at its max, so for its next tick it is 1 under (given back the tick after).
  * A win on that same tick (the wave's end is read first) stays the mod's: the reward and the win are counted
@@ -82,7 +78,7 @@ static uint32_t g_mk_table, g_mk_ctrl, g_mk_block, g_mk_orig_rec;
 static int32_t g_mk_name_id = -1;
 static int g_mk_level = -2, g_mk_page, g_mk_run, g_mk_k, g_mk_built = -1, g_mk_try = -1000, g_mk_try_cur, g_mk_from;
 static uint8_t g_mk_flag_orig, g_mk_swapped, g_mk_rl, g_mk_rr;
-static int g_mk_lent = -1, g_mk_hp = -1, g_mk_t, g_mk_lowered; /* 1.0.7: the slot lent, Ratchet's health last tick, the run's ticks, health lowered by 1 */
+static int g_mk_lent = -1, g_mk_hp = -1, g_mk_lowered; /* 1.0.7: the slot lent, Ratchet's health last tick, the run's ticks, health lowered by 1 */
 static uint32_t g_mk_lent_rec;
 static openrac_rac2_Item_Equip g_mk_equip;
 
@@ -165,8 +161,40 @@ static void mk_lend(uint32_t st, int slot) { /* the run the game's slot for its 
     g_mk_lent = slot, g_mk_lent_rec = rd32(g_mk_table + 4u * (uint32_t)slot);
     wr32(g_mk_table + 4u * (uint32_t)slot, g_mk_block), wr16(st + 0x120u, (uint16_t)slot);
 }
+/* 1.0.9 (the user: the boss bars must show): the timed challenge runs in the mod's slot, whose HUD (the game's untimed
+ * one) has the boss's health bar at the bottom left and the ROUND panel at the bottom right, and the ROUND panel
+ * shows its time: the panel's text is sprintf(g_str_hud_round_name_format "%d/%d", wave, waves), so that format is
+ * written as the seconds left (no %: sprintf copies it), as the game's 60-kill timer counts them (limit - frames / 60,
+ * PAL 50), and its label (TEXT_ROUND) reads the game's own TEXT_TIME_LEFT; both put back when the run ends. The
+ * format: level 2's data (v1.01 0x1B1430, v2.00 0x1B1450, PAL 0x1B14C0), checked for "%d/%d". */
+static const uint32_t MK_ROUND_FMT[3] = {0x1B1430u, 0x1B1450u, 0x1B14C0u};
+static const int32_t MK_TEXT_ROUND[3] = {0x2F60, 0x2DF6, 0xE85}, MK_TEXT_TIME_LEFT[3] = {0x2F63, 0x2DF9, 0xE88};
+static uint32_t g_mk_fmt; /* the format while it carries the time, 0 none */
+static int g_mk_secs = -1;
+static void mk_time_text(int secs) { /* -1: the game's own back */
+    uint32_t a;
+    int k, n = 0;
+    char t[8];
+    if (secs < 0) {
+        if (g_mk_fmt && g_level == 2) for (k = 0; k < 6; k++) wr8(g_mk_fmt + (uint32_t)k, (uint8_t)"%d/%d"[k]);
+        g_mk_fmt = 0, g_mk_secs = -1;
+        return;
+    }
+    if (!g_mk_fmt) {
+        uint32_t c = g_api->relocate_level_data ? g_api->relocate_level_data(2, MK_ROUND_FMT[D - DISCS]) : 0;
+        for (a = c - 0x100u; in_ram(c) && a <= c + 0x100u && !g_mk_fmt; a += 4u) {
+            for (k = 0; k < 6 && rd8(a + (uint32_t)k) == (uint8_t)"%d/%d"[k]; k++) {}
+            if (k == 6) g_mk_fmt = a;
+        }
+        if (!g_mk_fmt) return;
+    }
+    if (secs == g_mk_secs) return;
+    g_mk_secs = secs, put_int(t, &n, secs > 99 ? 99 : secs), t[n] = 0;
+    for (k = 0; k <= n; k++) wr8(g_mk_fmt + (uint32_t)k, (uint8_t)t[k]);
+}
 static void mk_restore(void) {
     mk_unlend(g_mk_ctrl ? rd32(g_mk_ctrl + 0x68u) : 0);
+    mk_time_text(-1);
     if (!g_mk_swapped) return;
     if (g_level == 2 && g_mk_table) wr32(g_mk_table + 4u * MK_S, g_mk_orig_rec);
     wr8(mk_flags() + MK_SAVE[MK_S], g_mk_flag_orig);
@@ -238,34 +266,32 @@ static void maktar_tick(void) {
     }
     if (!g_mk_run) { /* 1.0.7 (the user): the game's own no-hit challenges, Dodge Chainblade (12) and Wrench Expert (13): a hit
                       * Overhealth took all of fails them too (the game's check, health under its max, sees 1 under it) */
-        int ch = (int16_t)rd16(st + 0x120u), hp = (int32_t)rd32(D->hero + 0x24CCu), mx = (int32_t)rd32(R(D->progress) + 0x10u);
+        int ch = (int16_t)rd16(st + 0x120u), hp = (int32_t)rd32(D->hero + 0x24CCu), mx = (int32_t)rd32(oh_max_at()); /* the max health (g_player_stats +0, the arena's g_current_map_index[4]) */
         g_mk_nohit = state == 8 && (ch == 12 || ch == 13);
         if (g_mk_nohit && g_mk_was_hit && hp >= mx && hp > 0)
             wr32(D->hero + 0x24CCu, (uint32_t)(mx - 1)), g_mk_lowered = 1, log_("Maktar: Overhealth took a hit in the game's no-hit challenge: the game's own fail", 0);
         g_mk_was_hit = 0;
     }
-    if (g_mk_lent == 13 || state != 8 || !g_mk_run) mk_unlend(st);
+    mk_unlend(st); /* a slot is lent for one tick only */
     if (g_mk_run) { /* the run: to its end (back at the menu, or out) */
         const mk_challenge* c = &MK[g_mk_k];
         g_mk_nohit = state == 8 && (c->rule & MK_NOHIT);
         if (state == 8) {
-            int hp = (int32_t)rd32(D->hero + 0x24CCu), mx = (int32_t)rd32(R(D->progress) + 0x10u);
+            int hp = (int32_t)rd32(D->hero + 0x24CCu), mx = (int32_t)rd32(oh_max_at()); /* the max health (g_player_stats +0, the arena's g_current_map_index[4]) */
             if (c->weapon && g_mk_equip && (int32_t)rd32(D->hero + 0x1248u) != c->weapon && owns(c->weapon)) g_mk_equip(c->weapon);
             if ((c->rule & MK_NOHIT) && (g_mk_was_hit || (g_mk_hp >= 0 && hp < g_mk_hp)) && hp > 0) {
                 if (hp >= mx) wr32(D->hero + 0x24CCu, (uint32_t)(mx - 1)), g_mk_lowered = 1; /* the hit all Overhealth's: the game's check sees one */
                 mk_lend(st, 13);
                 log_("Maktar: hit in a no-hit challenge: the game's own fail", 0);
             }
-            if (c->secs) { /* the run is the 60-kill slot's: its HUD and time out, its count of frames written as the time left */
-                int F = D == &DISCS[2] ? 50 : 60, n;
-                mk_lend(st, 5);
-                if (rd8(g_mk_ctrl + 0xBEu) & 1u) { /* in the state (its first tick done) */
-                    n = ++g_mk_t + 1; /* the next tick's */
-                    wr32(st + 0xD4u, (uint32_t)(n >= c->secs * F ? 60 * F : F * (n / F) - (c->secs - 60) * F - 1));
-                }
+            if (c->secs && rd8(g_mk_ctrl + 0xBEu) & 1u) { /* in the state (its first tick done): the time on the ROUND panel, the time out */
+                int F = D == &DISCS[2] ? 50 : 60, f = (int32_t)rd32(st + 0xD4u);
+                if (f >= c->secs * F) wr32(st + 0xD4u, (uint32_t)(60 * F)), mk_lend(st, 5); /* the 60-kill slot's next tick: +1, its time out */
+                else mk_time_text(c->secs - (f + 1) / F);
             }
             g_mk_hp = hp;
-        } else g_mk_hp = -1, g_mk_t = 0;
+        } else g_mk_hp = -1;
+        if (state != 8) mk_time_text(-1);
         g_mk_was_hit = 0;
         if (state == 4 || state == 6 || state == 7) {
             g_mk_wins[MK[g_mk_k].save] = rd8(mk_flags() + MK_SAVE[MK_S]);
@@ -296,6 +322,7 @@ static void maktar_tick(void) {
     }
 }
 static int32_t mk_text_hook(int32_t id) {
+    if (g_mk_fmt && id == MK_TEXT_ROUND[D - DISCS] && g_text_original) return g_text_original(MK_TEXT_TIME_LEFT[D - DISCS]);
     if ((g_mk_page || g_mk_run) && g_mk_name_id >= 0 && id == g_mk_name_id && g_guest_text)
         return (int32_t)g_guest_text(g_mod, MK[g_mk_k].name);
     return 0;

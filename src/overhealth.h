@@ -171,35 +171,11 @@ static int oh_shape_hidden(uint32_t res, int id) { /* another mod has set the sh
         }
     return 0;
 }
-static int g_oh_calm, g_oh_have;
-static uint32_t g_oh_loads;
-static float g_oh_at[3];
-static void oh_calm_tick(void) { /* the Nanotech Bar's calm_tick */
-    openrac_play_status ps;
-    openrac_pose pose;
-    int held = 0, k;
-    for (k = 0; k < (int)sizeof ps; k++) ((uint8_t*)&ps)[k] = 0;
-    for (k = 0; k < (int)sizeof pose; k++) ((uint8_t*)&pose)[k] = 0;
-    ps.size = sizeof ps, pose.size = sizeof pose;
-    if (!g_api->play_status || g_api->play_status(&ps) != OPENRAC_HOOK_OK) { g_oh_calm = 60; return; }
-    /* 1.0.8 (the user's capture: Overhealth back about a second after the pips on leaving the pause menu): no hold
-     * for a menu or a scene any more (each was 60 ticks hidden after it); since 1.0.7 Overhealth is drawn only in the
-     * ticks the game draws its pips, which covers both. Loads and far jumps (a respawn) still hold. */
-    if (ps.loads != g_oh_loads) held = 1, g_oh_have = 0;
-    g_oh_loads = ps.loads;
-    if (g_api->hero_pose && g_api->hero_pose(&pose) == OPENRAC_HOOK_OK) {
-        float dx = pose.position[0] - g_oh_at[0], dy = pose.position[1] - g_oh_at[1], dz = pose.position[2] - g_oh_at[2];
-        if (g_oh_have && dx * dx + dy * dy + dz * dz > 36.0f) held = 1;
-        g_oh_at[0] = pose.position[0], g_oh_at[1] = pose.position[1], g_oh_at[2] = pose.position[2], g_oh_have = 1;
-    } else held = 1, g_oh_have = 0;
-    g_oh_calm = held ? 0 : g_oh_calm < 60 ? g_oh_calm + 1 : 60;
-}
 static void oh_refill(void) { if (g_oh_pool < g_oh_max) g_oh_pool = g_oh_max; } /* full again, as the game fills its own */
 static void oh_tick(void) {
     uint32_t res, m, p;
     int k, hp, h = (int32_t)rd32(D->screen + 4u);
     oh_snap s;
-    oh_calm_tick();
     s.ok = 0, s.pool = 0, s.health = 0, s.pulse = 0x80F0C070u, s.fade = 0.0f, s.bar = 0, s.screen_h = h >= 300 && h <= 600 ? (float)h : 416.0f;
     s.flash = g_oh_flash > 0 ? g_oh_flash-- : 0, s.flash_t = 180 - s.flash, s.flash_from = g_oh_flash_from, s.flash_n = g_oh_flash_n;
     if (g_level >= 0 && (int32_t)rd32(oh_max_at()) != 80) g_oh_pool = 0, g_oh_max = 0; /* not past 80: none */
@@ -220,8 +196,8 @@ static void oh_tick(void) {
         res = rd32(R(RESIDENT[D - DISCS])), m = res + 0x36F28u + 0x7A0u + OH_METER[D - DISCS];
         /* 0.0.89 (the user, 23 Dec: drawn while dead, over black screens): the meter's own show and hide, as the
          * Nanotech Bar has them: its fade (the alpha of the colour its frame lines point at, +0xA8 +0xC, out of 0x55),
-         * none while a level's own HUD (cb2) or the Mining HUD is up, none until play has run calmly for 60 ticks
-         * (oh_calm: not held at loads, out of play, a far jump of Ratchet's), none at 0 health */
+         * none while a level's own HUD (cb2) or the Mining HUD is up, none at 0 health. 0.0.89-1.0.9's hold of 60 ticks
+         * after a load, a menu, a scene or a far jump (oh_calm) is gone (1.0.9, the user): the pips' own drawing decides */
         static const uint32_t CB2[3] = {0x3F36Cu, 0x3F9F4u, 0x3FAA4u}, MINE[3] = {0x3F37Cu, 0x3FA04u, 0x3FAB4u};
         uint32_t c = in_ram(m + 0xB4u) ? rd32(m + 0xB4u) : 0, tp = in_ram(m + 0x24u) && !rd32(m + 0x24u) ? rd32(m + 0x10u) : 0;
         float fade = in_ram(c) ? (float)(rd32(c) >> 24) / 85.0f : 1.0f;
@@ -234,7 +210,7 @@ static void oh_tick(void) {
         if (in_ram(tp) && in_ram(tp + 12u)) drawn = rd32(tp + 12u) != OH_MARK, wr32(tp + 12u, OH_MARK);
         if (fade > 1.0f) fade = 1.0f;
         if (in_ram(res) && in_ram(m + 0x400u) && (int32_t)rd32(R(D->game_mode)) == 0 && rd32(m + 0xCu) &&
-            (int32_t)rd32(m + 4u) == 80 && !oh_shape_hidden(res, 27) && hp > 0 && fade > 0.01f && g_oh_calm >= 60 && drawn &&
+            (int32_t)rd32(m + 4u) == 80 && !oh_shape_hidden(res, 27) && hp > 0 && fade > 0.01f && drawn &&
             !rd32(res + CB2[D - DISCS]) && !rd32(res + MINE[D - DISCS])) {
             s.fade = fade;
             /* 0.0.95 (the user: ours don't breathe): the pips' colour is **(meter + 0x1C8) (DrawSegmentedRingMeter), which

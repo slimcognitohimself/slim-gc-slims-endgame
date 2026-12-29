@@ -12,13 +12,12 @@
  *   - the icon: the game's raritanium (0xEAA2's frame 3, the one the vehicle's own meter shows), read from the
  *     level's HUD bank 1 (kept in memory: emblems.h's tables), its palette and pixels made into a picture;
  *   - the count: as text_draw_centered_small draws it (the font of GetEffectTextureDescriptor(1) and g_font_glyphs_small,
- *     centred by text_measure_width_small, scale 1, 0x80F0F0F0): hud_text_set, which the port draws with those same
- *     game functions after the HUD, the Items menu's raritanium (the save's, progress +4), stepping one at a time every 10 frames toward
+ *     centred by text_measure_width_small, scale 1, 0x80F0F0F0): 1.0.9 drawn here from the game's font picture (rc_count), the Items menu's raritanium (the save's, progress +4), stepping one at a time every 10 frames toward
  *     it as the game's counter does (a jump when it is far off), the icon popping as it rises.
  * Only in the Mining Vehicle (class 0xEEF at hero +0x1830) on Tabora and Grelbin, while he plays (not in space, at
  * the Ship Shack, on the glider). Placed where the mockup has it: right of the middle, above the vehicle's message
  * bar. With the setting hud_edges (OpenRAC's Graphics > HUD at Edges, which a mod can't read) it goes out to the
- * right with the bar, as far as the count can follow (a HUD line is drawn in the game's 4:3 screen only). */
+ * right with the bar (1.0.9: all the way, the count drawn here too). */
 #define RC_N 9
 static const float RC_POLY[4][RC_N * 2] = { /* the outline, then its rim, band and line inside it (HUD units; y down) */
     {28.57f, 7.08f, 62.26f, 7.08f, 69.09f, 0.00f, 103.20f, 0.00f, 110.31f, 7.70f, 110.31f, 36.34f, 103.49f, 45.28f, 7.39f, 45.28f, 0.00f, 35.73f},
@@ -35,7 +34,7 @@ static const float RC_POLY[4][RC_N * 2] = { /* the outline, then its rim, band a
 #define RC_TEXT_X 43.5f
 #define RC_TEXT_Y 29.0f
 #define RC_PPU 6 /* the picture's pixels a unit */
-static int g_rc_img = -1, g_rc_icon = -1, g_rc_icon_level = -2, g_rc_shown = -1, g_rc_on;
+static int g_rc_img = -1, g_rc_icon = -1, g_rc_icon_level = -2, g_rc_shown = -1;
 static uint32_t g_rc_icon_from;
 static float g_rc_a, g_rc_pop = 1.0f, g_rc_side; /* g_rc_side: the move out to the right (HUD units), the last overlay's */
 
@@ -120,14 +119,12 @@ static int rc_wanted(void) {
 }
 /* Each tick, from hud_tick: the fade, the count's steps and its line. Returns 1 while the counter has the line. */
 static int rc_tick(void) {
-    static char line[16];
     int32_t now = raritanium_now();
     int want = g_api->api_minor >= 41 && rc_wanted();
     g_rc_a += want ? 0.1f : -0.1f;
     if (g_rc_a > 1.0f) g_rc_a = 1.0f;
     if (g_rc_a <= 0.0f) {
         g_rc_a = 0.0f, g_rc_shown = -1;
-        if (g_rc_on) g_rc_on = 0, g_api->hud_text_set(g_mod, 0, 0);
         return 0;
     }
     rc_icon();
@@ -137,21 +134,64 @@ static int rc_tick(void) {
         else g_rc_shown--;
     }
     if (g_rc_pop < 1.0f) g_rc_pop += 0.125f;
-    if (g_api->hud_text_set) {
-        openrac_hud_text t;
-        int j, n = 0, sw = (int32_t)rd32(D->screen), sh = (int32_t)rd32(D->screen + 4u);
-        float x0 = (float)(sw > 300 && sw < 800 ? sw : 512) - RC_RIGHT - RC_W + g_rc_side, y0 = (float)(sh > 300 && sh < 600 ? sh : 416) - RC_BOTTOM - RC_H;
-        for (j = 0; j < (int)sizeof t; j++) ((uint8_t*)&t)[j] = 0;
-        put_int(line, &n, g_rc_shown > 0 ? g_rc_shown : 0), line[n] = 0;
-        for (j = 0; line[j] && j < 15; j++) t.text[j] = line[j];
-        t.x = (x0 + RC_TEXT_X) / 512.0f, t.y = (y0 + RC_TEXT_Y) / 416.0f, t.scale = 1.0f;
-        t.rgba[0] = t.rgba[1] = t.rgba[2] = 240, t.rgba[3] = (uint8_t)(g_rc_a * 255.0f);
-        t.flags = 0; /* the port's "large" font is the game's texture 1 with g_font_glyphs_small (0x263B50), the font
-                      * text_draw_centered_small draws the crystal count in; OPENRAC_HUD_SMALL is the game's medium one */
-        g_api->hud_text_set(g_mod, &t, 1);
-    }
-    g_rc_on = 1;
     return 1;
+}
+/* 1.0.9 (the user: the count showed only as the vehicle was left): a HUD line (hud_text_set) is drawn by the port
+ * with the game's widget tree (func_0034E4F8), which the game doesn't draw while a level's own HUD has the screen
+ * (level_run_callbacks_and_draw: a UI hook that answers 1, as the vehicle's does). So the count is drawn here with
+ * the frame, from the game's own font: GetEffectTextureDescriptor(1)'s picture (g_effect_texture_entries[1]: its
+ * 8-bit pixels and 32-bit CSM1 palette at g_effect_texture_data_base + its offsets x 16) made into one picture,
+ * each glyph of g_font_glyphs_small ({u, v, top, advance}) a 16 x 16 cell of it, placed as FontPrintScaled does
+ * (16 x scale square, top x scale down, advance x scale on) and centred as draw_line centres a HUD line, the
+ * colour 0x80F0F0F0 the GS's way (texel x 240 >> 7, its alpha x 2). */
+static const uint32_t RC_FX_ENT[3] = {0x1B9740u, 0x1B96C0u, 0x1B9740u}, RC_FX_BASE[3] = {0x1B1604u, 0x1B1584u, 0x1B1604u};
+static int g_rc_font = -1, g_rc_fw, g_rc_fh;
+static uint32_t g_rc_font_px;
+static int rc_font(void) {
+    static uint8_t px[256 * 256 * 4];
+    uint32_t e = R(RC_FX_ENT[D - DISCS]) + 16u, base = rd32(R(RC_FX_BASE[D - DISCS])), pix, pd;
+    int w, h, i;
+    openrac_overlay_image o;
+    if (!in_ram(e) || !in_ram(base)) return g_rc_font > 0;
+    pix = base + ((uint32_t)rd16(e + 8u) << 4), pd = base + ((uint32_t)rd16(e + 10u) << 4);
+    w = 1 << (rd16(e + 12u) & 15), h = 1 << (rd16(e + 14u) & 15);
+    if (g_rc_font > 0 && g_rc_font_px == pix) return 1;
+    if (w > 256 || h > 256 || !in_ram(pix) || !in_ram(pix + (uint32_t)(w * h) - 1u) || !in_ram(pd + 1023u)) return 0;
+    for (i = 0; i < w * h; i++) {
+        uint32_t c = em_col(pd, rd8(pix + (uint32_t)i)), a = (c >> 24) * 2u, k;
+        for (k = 0; k < 3; k++) {
+            uint32_t v = ((c >> (8u * k)) & 0xFFu) * 240u >> 7;
+            px[4 * i + (int)k] = (uint8_t)(v > 255u ? 255u : v);
+        }
+        px[4 * i + 3] = (uint8_t)(a > 255u ? 255u : a);
+    }
+    if (g_rc_font > 0 && g_api->overlay_image_destroy) g_api->overlay_image_destroy(g_mod, g_rc_font);
+    o.size = sizeof o, o.flags = OPENRAC_OVERLAY_IMAGE_SMOOTH, o.width = w, o.height = h, o.rgba = px;
+    g_rc_font = g_api->overlay_image_create(g_mod, &o);
+    if (g_rc_font < 1) g_rc_font = 0;
+    g_rc_font_px = pix, g_rc_fw = w, g_rc_fh = h;
+    return g_rc_font > 0;
+}
+/* the count, its middle at (cx, cy) on the game's screen (512 x sh) */
+static void rc_count(const openrac_overlay* o, float cx, float cy, float kx, float ky, float sh, uint32_t a) {
+    char t[12];
+    int n = 0, i;
+    float x, w = 0.0f, xy[8], uv[8];
+    uint32_t g = D->glyphs;
+    if (!rc_font()) return;
+    put_int(t, &n, g_rc_shown > 0 ? g_rc_shown : 0), t[n] = 0;
+    for (i = 0; i < n; i++) w += (float)(int8_t)rd8(g + 4u * (uint8_t)t[i] + 3u);
+    x = cx - w * 0.5f;
+    for (i = 0; i < n; i++) {
+        uint32_t q = g + 4u * (uint8_t)t[i];
+        float y = cy - 8.0f + (float)(int8_t)rd8(q + 2u), u = (float)rd8(q) / (float)g_rc_fw, v = (float)rd8(q + 1u) / (float)g_rc_fh;
+        xy[0] = 256.0f + (x - 256.0f) * kx, xy[1] = 224.0f + (y / sh * 448.0f - 224.0f) * ky;
+        xy[2] = 256.0f + (x + 16.0f - 256.0f) * kx, xy[3] = xy[1];
+        xy[4] = xy[0], xy[5] = 224.0f + ((y + 16.0f) / sh * 448.0f - 224.0f) * ky, xy[6] = xy[2], xy[7] = xy[5];
+        uv[0] = uv[4] = u, uv[2] = uv[6] = u + 16.0f / (float)g_rc_fw, uv[1] = uv[3] = v, uv[5] = uv[7] = v + 16.0f / (float)g_rc_fh;
+        o->image_quad(o->context, g_rc_font, xy, uv, a);
+        x += (float)(int8_t)rd8(q + 3u);
+    }
 }
 /* Under the game's 2D: the frame and the icon, the game's 4:3 screen kept in the middle of the picture. */
 static void rc_overlay(const openrac_overlay* o) {
@@ -164,11 +204,7 @@ static void rc_overlay(const openrac_overlay* o) {
     if (sw < 300.0f || sw > 800.0f) sw = 512.0f;
     if (sh < 300.0f || sh > 600.0f) sh = 416.0f;
     g_rc_side = 0.0f;
-    if (S.hud_edges && aspect > 4.0f / 3.0f) { /* the bar's move out (the HD HUD's), no further than the count can go */
-        g_rc_side = (float)(int)(256.0f * (aspect / (4.0f / 3.0f) - 1.0f));
-        if (sw - RC_RIGHT - RC_W + RC_TEXT_X + 24.0f + g_rc_side > 512.0f) g_rc_side = 512.0f - (sw - RC_RIGHT - RC_W + RC_TEXT_X + 24.0f);
-        if (g_rc_side < 0.0f) g_rc_side = 0.0f;
-    }
+    if (S.hud_edges && aspect > 4.0f / 3.0f) g_rc_side = (float)(int)(256.0f * (aspect / (4.0f / 3.0f) - 1.0f)); /* the bar's move out (the HD HUD's) */
     x0 = sw - RC_RIGHT - RC_W + g_rc_side, y0 = sh - RC_BOTTOM - RC_H;
 #define RC_OX(x) (256.0f + ((x) - 256.0f) * kx)
 #define RC_OY(y) (224.0f + ((y) / sh * 448.0f - 224.0f) * ky)
@@ -183,6 +219,7 @@ static void rc_overlay(const openrac_overlay* o) {
         xy[4] = xy[0], xy[5] = RC_OY(cy + s), xy[6] = xy[2], xy[7] = xy[5];
         o->image_quad(o->context, g_rc_icon, xy, uv, a);
     }
+    rc_count(o, x0 + RC_TEXT_X, y0 + RC_TEXT_Y, kx, ky, sh, a);
 #undef RC_OX
 #undef RC_OY
 }
