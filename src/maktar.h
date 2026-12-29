@@ -173,14 +173,21 @@ static const int32_t MK_TEXT_ROUND[3] = {0x2F60, 0x2DF6, 0xE85}, MK_TEXT_TIME_LE
 static uint32_t g_mk_fmt; /* the format while it carries the time, 0 none */
 static uint8_t g_mk_fmt_orig[8]; /* its own bytes, put back */
 static int g_mk_secs = -1;
-static int mk_is_fmt(uint32_t a) { /* "%d/%d" or "%d / %d" (1.0.12: the user's screenshot shows "1 / 1"; 1.0.10 looked for "%d/%d" alone) */
-    static const char* const F[2] = {"%d/%d", "%d / %d"};
-    int f, k;
-    for (f = 0; f < 2; f++) {
-        for (k = 0; F[f][k] && rd8(a + (uint32_t)k) == (uint8_t)F[f][k]; k++) {}
-        if (!F[f][k] && !rd8(a + (uint32_t)k)) return 1;
+static int mk_is_fmt(uint32_t a) { /* a printf format of two whole numbers and nothing else to fill: "%d/%d", "%d / %d",
+                                    * "%2d/%2d" ... (1.0.16: the disc's
+                                    * is "%2d/%2d", read from LEVEL2.WAD's program, which 1.0.12-1.0.15 never matched), 3 to 7 characters and its 0, the first a '%' */
+    int k, d = 0;
+    uint8_t c;
+    if (rd8(a) != '%') return 0;
+    for (k = 0; k < 8 && (c = rd8(a + (uint32_t)k)) != 0; k++) {
+        if (c < 0x20 || c > 0x7E) return 0;
+        if (c == '%') {
+            while (k + 1 < 8 && rd8(a + (uint32_t)k + 1u) >= '0' && rd8(a + (uint32_t)k + 1u) <= '9') k++;
+            if (k + 1 >= 8 || (rd8(a + (uint32_t)k + 1u) != 'd' && rd8(a + (uint32_t)k + 1u) != 'i')) return 0;
+            k++, d++;
+        }
     }
-    return 0;
+    return k >= 3 && k < 8 && d == 2;
 }
 static void mk_time_text(int secs) { /* -1: the game's own back */
     uint32_t a;
@@ -196,12 +203,27 @@ static void mk_time_text(int secs) { /* -1: the game's own back */
         int i;
         for (i = 0; i < 3 && !g_mk_fmt; i++) { /* the port's level data by the v1.01 name (as mk_find_table), the disc's own, raw */
             uint32_t c = i == 2 ? MK_ROUND_FMT[D - DISCS] : g_api->relocate_level_data ? g_api->relocate_level_data(2, i ? MK_ROUND_FMT[D - DISCS] : 0x1B1430u) : 0;
-            for (a = c - 0x400u; in_ram(c) && a <= c + 0x400u && !g_mk_fmt; a += 4u)
+            for (a = c; in_ram(c) && !g_mk_fmt && a - c <= 0x400u; a += 4u) /* nearest first, out to 0x400 each way */
                 if (mk_is_fmt(a)) g_mk_fmt = a;
+                else if (mk_is_fmt(c - (a - c))) g_mk_fmt = c - (a - c);
         }
         if (!g_mk_fmt) {
-            if (told != g_level) told = g_level, log_("Maktar: the ROUND panel's format not found (no time shown there)", 0);
+            if (told != g_level) { /* what is there, to find it next time */
+                char b[96];
+                uint32_t c = g_api->relocate_level_data ? g_api->relocate_level_data(2, 0x1B1430u) : 0;
+                int m = sappend(b, 0, sizeof b, "Maktar: the ROUND panel's format not found (no time shown there); at "), j;
+                told = g_level, put_hex(b, &m, c), m = sappend(b, m, sizeof b, ":");
+                for (j = 0; j < 8 && in_ram(c); j++) b[m++] = ' ', put_hex(b, &m, rd8(c + (uint32_t)j));
+                b[m] = 0, log_(b, 0);
+            }
             return;
+        }
+        {
+            char b[64];
+            int m = sappend(b, 0, sizeof b, "Maktar: the ROUND panel's format at "), j;
+            put_hex(b, &m, g_mk_fmt), m = sappend(b, m, sizeof b, ": ");
+            for (j = 0; j < 8 && rd8(g_mk_fmt + (uint32_t)j); j++) b[m++] = (char)rd8(g_mk_fmt + (uint32_t)j);
+            b[m] = 0, log_(b, 0);
         }
         for (k = 0; k < 8; k++) g_mk_fmt_orig[k] = rd8(g_mk_fmt + (uint32_t)k);
     }
