@@ -100,7 +100,6 @@ static const char* const RC_FN[3][5] = {
     {"func_L08_0031A090", "func_L19_0030B458", "func_0028EDF0", "func_0028F2C0", "func_002801B8"}, /* ntsc2 */
     {"func_L08_0031ACF8", "func_L19_0030C020", "func_0028EE08", "func_0028F2D8", "func_00280050"}, /* pal */
 };
-static const uint32_t RC_SLOT_DRAW[3] = {0x336EF8u, 0x337DA0u, 0x338C50u};
 typedef int32_t (*rc_hook_fn)(uint32_t, uint32_t, uint32_t);
 typedef int32_t (*rc_frame_fn)(int32_t, int32_t);
 typedef void (*rc_sprite_fn)(int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t);
@@ -122,8 +121,8 @@ static int rc_tick(void) {
         if (g_rc_armed == g_level && rc_slot(0)) g_rc_armed = -9;
         return 0;
     }
-    if (g_rc_armed != g_level) {
-        if (rc_slot(RC_SLOT_DRAW[D - DISCS])) g_rc_armed = g_level;
+    if (g_rc_armed != g_level && g_version_color_original) { /* the hook answers slot 3 (else the game's would stop the HUD) */
+        if (rc_slot(ol_tramp())) g_rc_armed = g_level; /* Item_VersionColor in this level (outlines.h) */
         else if (g_rc_armed != -g_level - 100) g_rc_armed = -g_level - 100, log_("Raritanium counter: the level's ui_set_hook not found (frame only)", 0);
     }
     if (g_rc_shown < 0 || now < g_rc_shown - 50 || now > g_rc_shown + 50) g_rc_shown = now; /* first shown, or far off: at once */
@@ -135,7 +134,10 @@ static int rc_tick(void) {
     return 1;
 }
 /* Slot 3's draw, in the game's 2D (Item_VersionColor's hook, version_color): the icon and the count by the game's own
- * routines, once a frame. Returns 1 if it was that call. */
+ * routines, once a frame, in play. Returns 1 if it was that call: slot 3 is called with no arguments before the HUD is
+ * drawn, and only the vendors' lists call Item_VersionColor themselves, so with slot 3 set the frame's first call out
+ * of a vendor list is it. Slot 3's answer is 0 each time (version_color), or the game would skip the HUD and menus. */
+static int rc_armed(void) { return g_rc_armed == g_level; }
 static int rc_game(void) {
     const char* const* f = RC_FN[D - DISCS];
     rc_frame_fn frame = (rc_frame_fn)g_api->function(f[2]);
@@ -146,9 +148,9 @@ static int rc_game(void) {
     uint32_t a, k;
     char t[12];
     int n = 0, i;
-    if (g_rc_armed != g_level || g_rc_drawn == g_now || (int32_t)rd32(R(D->game_mode)) != 0) return 0;
-    g_rc_drawn = g_now;
-    if (g_rc_a <= 0.0f || !frame || !sprite || !text) return 1;
+    if (g_rc_armed != g_level || g_rc_drawn == g_now) return 0;
+    g_rc_drawn = g_now; /* the frame's first: slot 3 is called before the HUD is drawn */
+    if (g_rc_a <= 0.0f || !frame || !sprite || !text || (int32_t)rd32(R(D->game_mode)) != 0) return 1;
     sw = (float)(int32_t)rd32(D->screen), sh = (float)(int32_t)rd32(D->screen + 4u);
     if (sw < 300.0f || sw > 800.0f) sw = 512.0f;
     if (sh < 300.0f || sh > 600.0f) sh = 416.0f;

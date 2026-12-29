@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-slims-endgame",
   "name": "Slim's Endgame",
-  "version": "1.0.23",
+  "version": "1.0.24",
   "author": "Slim Cognito",
   "description": "Fully featured alternative to NG++ with a focus on greater challenge, progression and reward, built to feel seamless in the world of Going Commando.",
   "license": "MIT",
@@ -54,13 +54,6 @@
       "type": "bool",
       "default": true,
       "description": "Each raritanium the Mining Vehicle mines on Tabora and Grelbin is worth 1 to 6 (about 3 on average); the higher, the rarer."
-    },
-    {
-      "key": "pack_icons",
-      "name": "Texture Pack Weapon Icons",
-      "type": "bool",
-      "default": false,
-      "description": "Turn on if your texture pack replaces the weapon icons: the bordered icons of Hyper to Experimental weapons are added to your pack, made from its own icons, and show from the next start."
     },
     {
       "key": "hud_edges",

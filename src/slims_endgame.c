@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.23"
+#define SE_VERSION "1.0.24"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -187,7 +187,7 @@ static moby_material_fn g_material;
 static material_class_fn g_material_class; /* 1.34: the vendor's previews */
 static weapon_look_fn g_weapon_look;
 
-static struct { int rar, vehicle, refund, hud_edges, pack_icons, blitz_flash, zodiac_flash; } S;
+static struct { int rar, vehicle, refund, hud_edges, blitz_flash, zodiac_flash; } S;
 static int g_ice_dirty = 1; /* look again at item 29's name (NG++'s Ice Gun) */
 static uint64_t g_fx_off, g_look_off; /* items whose Platinum effects / visuals the player turned off */
 
@@ -1504,11 +1504,19 @@ static void draw_list(void) {
     g_draw_list_original();
     g_dl_row = -1;
 }
-static int rc_game(void); /* rcounter.h: 1.0.23, the Raritanium counter's slot 3 draw */
+static int rc_game(void);  /* rcounter.h: 1.0.23, the Raritanium counter's slot 3 draw */
+static int rc_armed(void); /* rcounter.h: slot 3 set in this level */
+static int ol_widget(uint32_t a);              /* outlines.h: 1.0.24, a widget's draw it stands for */
+static void ol_vendor_row(int index, int item); /* outlines.h: the vendor row's outline */
+static void ol_weapons_cell(int item, uint32_t tint); /* outlines.h: the Weapons screen cell's outline */
 static uint32_t version_color(int32_t kind) {
     uint32_t c, v = 0, e = 0;
     int row = -1, item = 0, w;
-    if (rc_game()) return 0; /* the game's UI hook slot 3, in play: the counter's icon and count drawn, the game going on */
+    if (g_dl_row < 0) { /* not a vendor list's row: maybe one of the mod's calls through the game's own pointers */
+        if (rc_game()) return 0; /* the game's UI hook slot 3: the counter's icon and count drawn, the game going on */
+        if ((uint32_t)kind >= 0x100000u && ol_widget((uint32_t)kind)) return 0; /* a widget's draw (outlines.h) */
+        if (rc_armed()) return 0; /* slot 3 again this frame: 0, so the HUD is still drawn */
+    }
     c = g_version_color_original(kind);
     if (g_dl_row >= 0) {
         v = R(D->vendor), e = v + 0x140u + 0x18u * (uint32_t)g_dl_row;
@@ -1518,7 +1526,8 @@ static uint32_t version_color(int32_t kind) {
     /* 0.0.75: a weapon whose emblem has a tier border: its own tint on every row, tier entries too, as in the
      * quick select (the border's colour is worked out for that tint: emblems.h). 0.0.29 to 0.0.74 gave a
      * tier entry the colour of the tier it sells. */
-    if (row >= 0 && (w = tw_of(item)) >= 0 && g_em_tint[w]) return (c & 0xFF000000u) | g_em_tint[w];
+    if (row >= 0) ol_vendor_row(row, item); /* 1.0.24: the tier outline, before the row's icon */
+    if (row >= 0 && (w = tw_of(item)) >= 0 && g_em_tint[w]) return (c & 0xFF000000u) | (g_em_tint[w] & 0xFFFFFFu);
     if (g_pv == 2) return (c & 0xFF000000u) | ICON_PLATINUM;
     if (row >= 0 && (g_effective & bit(item)) && (rd32(e + 4) == 1 || (g_tier_from >= 0 && row >= g_tier_from)))
         return (c & 0xFF000000u) | ICON_OF(item);
@@ -1529,10 +1538,16 @@ static uint32_t version_color(int32_t kind) {
 static uint32_t white_tint(void) { return g_version_color_original ? g_version_color_original(0) & 0xFFFFFFu : 0u; }
 static void item_colors(int32_t id, uint32_t first, uint32_t second, uint32_t tint) {
     g_colors_original(id, first, second, tint);
+    if (tint && id > 0 && id < ITEM_COUNT && tw_of(id) >= 0 && g_em_tint[tw_of(id)] && id != 9) { /* 1.0.24: outlined: its own tint */
+        wr32(tint, (rd32(tint) & 0xFF000000u) | (g_em_tint[tw_of(id)] & 0xFFFFFFu));
+        ol_weapons_cell(id, tint);
+        return;
+    }
     /* 1.0.12 (the user): the Hyper (to Experimental) Clank Shocker's bordered emblem in the Clank Zapper's white, not the
      * Shocker's orange, which is too near the Hyper border's colour (its border was worked out for this tint: em_tint) */
     if (tint && id == 9 && tiered(9) && g_tier[9] < 5 && tw_of(9) >= 0 && g_em_tint[tw_of(9)]) {
-        wr32(tint, (rd32(tint) & 0xFF000000u) | g_em_tint[tw_of(9)]);
+        wr32(tint, (rd32(tint) & 0xFF000000u) | (g_em_tint[tw_of(9)] & 0xFFFFFFu));
+        ol_weapons_cell(id, tint);
         return;
     }
     /* 0.0.75: Hyper to Experimental have a border in their emblem's picture instead (emblems.h); the solid
@@ -3957,7 +3972,6 @@ static void read_settings(void* user) {
     S.refund = g_api->setting_bool(g_mod, "slim_refund");
     S.rar = g_api->setting_bool(g_mod, "raritanium_x3");
     S.blitz_flash = g_api->setting_bool(g_mod, "blitz_flash_off"), S.zodiac_flash = g_api->setting_bool(g_mod, "zodiac_flash_off"); /* 1.0.17: flash_post (bronze.h) */
-    S.pack_icons = g_api->setting_bool(g_mod, "pack_icons"); /* 1.0.14: a texture pack's weapon icons (emblems.h) */
     S.hud_edges = g_api->setting_bool(g_mod, "hud_edges"); /* 1.0.6: OpenRAC's HUD at Edges (the Raritanium counter follows) */
     S.vehicle = g_api->setting_bool(g_mod, "mining_vehicle");
     fx_settings();
@@ -5258,6 +5272,7 @@ static void pvs_tick_(void) {
 #include "ngpp.h"
 #include "endgame.h"
 #include "overhealth.h"
+#include "outlines.h" /* 1.0.24: the tier outlines drawn by the game */
 #include "rcounter.h" /* 1.0.6: the Raritanium counter in the Mining Vehicle */
 #include "hudbox.h"
 #include "space.h"
@@ -5284,6 +5299,7 @@ static void on_frame(void* user) {
         g_vehicle_at = 0;
         tiers_cap_reset(); /* 0.0.64: the held XP taken afresh on a new level */
         em_reset();        /* 0.0.75 */
+        g_ol_n = 0, g_ol_ui = 0; /* 1.0.24: the new level's UI given the outline tables afresh (outlines.h) */
         oh_reset();        /* 0.0.79 */
     }
     shack_unswap(); /* 0.0.73: the raritanium back before anything else (space.h) */
@@ -5297,7 +5313,8 @@ static void on_frame(void* user) {
     g_slot = R(D->slot);
     g_owned = R(D->owned);
     update_effective();
-    em_tick(); /* 0.0.75: the tier borders on the emblems (emblems.h) */
+    em_tick(); /* 0.0.75: which weapons have the tier outline (emblems.h) */
+    ol_tick(); /* 1.0.24: the game draws it (outlines.h) */
     oh_tick(); /* 0.0.79: health past 80 (overhealth.h) */
     tiers_rows();
     tiers_xp();
@@ -5388,6 +5405,7 @@ OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod
     g_material = (moby_material_fn)entry(api, OFF_MOBY_MATERIAL, 23);
     g_material_class = (material_class_fn)entry(api, OFF_MOBY_MATERIAL_CLASS, 34);
     g_weapon_look = (weapon_look_fn)entry(api, OFF_WEAPON_LOOK, 29);
+    g_ol_block = (ol_block_fn)entry(api, (uint32_t)offsetof(openrac_api, guest_block), 43); /* 1.0.24: outlines.h */
     g_set_joints = (set_joints_fn)entry(api, OFF_SET_JOINTS, 35);
     if (api->api_minor >= 21 && api->hook_entry)
         g_take_damage = (openrac_rac2_Hero_TakeDamage)api->hook_entry(OPENRAC_RAC2_HOOK_Hero_TakeDamage, OPENRAC_RAC2_SIG_Hero_TakeDamage);

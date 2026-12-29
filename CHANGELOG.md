@@ -9,7 +9,7 @@
 - **Endgame on the Specials page** (pause menu):
   - Death Tracker: deaths for this game and each save on the card, with each save's mode (Casual or Hardcore).
   - Platinum Weapons and Gold Weapons: what every Platinum and Gold weapon does, on scrolling pages.
-- **Texture packs:** the tier borders now work with a texture pack's weapon icons. With Texture Pack Weapon Icons on, bordered copies of your pack's own icons are added to your pack and show from the next start.
+- **Texture packs:** the tier borders are drawn by the game itself round whatever icon it draws (1.0.24), so a texture pack's weapon icons, HD or not, get them as soon as a weapon is tiered, with no setting and no restart.
 - **No Blitz Cannon Screen Flash** and **No Zodiac Screen Flash** settings (on by default): the white flash over the whole screen when they fire is removed.
 - Tier borders are thinner (1.5 pixels, was 2).
 - The tiered Clank Shocker's icon uses the Clank Zapper's white.
@@ -33,3 +33,4 @@
 - The Timed Tag Team's time on the ROUND panel not showing.
 - "&" drew as the Cross button; the weapon descriptions page didn't scroll and its text didn't fit.
 - The Gold Bolt light is removed.
+- The Raritanium counter's draw could stop the game drawing the HUD and menus for a frame (pausing in the Mining Vehicle).
