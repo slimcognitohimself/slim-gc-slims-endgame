@@ -338,9 +338,48 @@ static const uint32_t PUFF_COLOUR[3] = {0x1AE900u, 0x1AE8B8u, 0x1AE970u}; /* RAC
 static const uint32_t PUFF_SIZE[3] = {0x1AE8F0u, 0x1AE8A8u, 0x1AE960u};   /* D_001AE8F0, 0x10 before it */
 static uint32_t g_puff_c_at, g_puff_s_at, g_puff_c, g_puff_s;
 static int g_puff_swapped, g_puff_gated, g_puff_said = -2;
+/* 1.0.17 (the user): the white flashes over the whole screen, each its own setting, on by default. Both are drawn by a
+ * draw callback the weapon's update registers, from its pvars, after every update has run, so the gate's call after the
+ * update leaves the rest of the weapon (its rings, arcs, shake, sound, damage) as it is:
+ * - Blitz Cannon (class 2801, UpdateSpreadWeapon; RenderRadialRingAndQuad draws the near quad and the screen-wide
+ *   rectangle while pvars s32 +0x28 flash_frames is not 0, nothing else reads it): set to 0. Class 1489 (blitz_gun_update,
+ *   beam_draw_ring_and_core: the same while s32 +0x40 ticks is not 0, nothing else reads it): set to 0.
+ * - Zodiac (class 3784, charging_weapon_update): in state 5 it registers gfx_draw_screen_flash_fade (four screen-wide
+ *   rectangles added in grey 128 - 2 x pvars s32 +8, which is also the state's timer). The moby's pvars pointer (+0x68)
+ *   is turned to a copy of its 0x20 bytes with +8 at 64 (grey 0: adds nothing) until its next update, before which it
+ *   is put back, so the timer and the rest stay the game's. */
+static uint32_t g_fl_moby, g_fl_real, g_fl_copy;
+static int g_fl_level = -9;
+static void flash_gate(int slot, int phase) {
+    uint32_t m = moby_base() + 0x100u * (uint32_t)slot, pv, k;
+    uint16_t c;
+    if (g_fl_level != g_level) g_fl_level = g_level, g_fl_moby = 0; /* a new level: nothing of ours left */
+    if (phase != OPENRAC_MOBY_AFTER) {
+        if (g_fl_moby == m) { /* still the Zodiac with our copy (not a moby made in its slot since) */
+            if (rd32(m + 0x68u) == g_fl_copy && rd16(m + 0xAAu) == 3784) wr32(m + 0x68u, g_fl_real);
+            g_fl_moby = 0;
+        }
+        return;
+    }
+    c = rd16(m + 0xAAu);
+    if (c != 2801 && c != 1489 && c != 3784) return;
+    pv = rd32(m + 0x68u);
+    if (!in_ram(pv)) return;
+    if (c == 2801 && S.blitz_flash) wr32(pv + 0x28u, 0);
+    else if (c == 1489 && S.blitz_flash) wr32(pv + 0x40u, 0);
+    else if (c == 3784 && S.zodiac_flash && rd8(m + 0x20u) == 5 && !g_fl_moby) {
+        if (!g_fl_copy && g_guest_text) { /* 0x20 bytes of the mod's own game memory, 16-aligned */
+            if ((g_fl_copy = (uint32_t)g_guest_text(g_mod, "ZodiacFlashOffZodiacFlashOffZodiacFlashOffZodiacFl"))) g_fl_copy = (g_fl_copy + 15u) & ~15u;
+        }
+        if (!in_ram(g_fl_copy)) return;
+        for (k = 0; k < 0x20u; k += 4u) wr32(g_fl_copy + k, rd32(pv + k));
+        wr32(g_fl_copy + 8u, 64u), wr32(m + 0x68u, g_fl_copy), g_fl_moby = m, g_fl_real = pv;
+    }
+}
 static int bronze_gate(void* user, int slot, int phase) {
     uint32_t m;
     (void)user;
+    flash_gate(slot, phase);
     if (phase == OPENRAC_MOBY_AFTER && g_glow_swapped) glow_set(0), g_glow_swapped = 0; /* 0.0.102 */
     else if (phase != OPENRAC_MOBY_AFTER && g_glow_w_level == g_level && gold_bolt_slot(slot)) glow_set(1), g_glow_swapped = 1;
     if (phase == OPENRAC_MOBY_AFTER) {

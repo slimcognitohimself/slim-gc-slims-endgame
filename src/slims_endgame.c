@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.16"
+#define SE_VERSION "1.0.17"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -187,7 +187,7 @@ static moby_material_fn g_material;
 static material_class_fn g_material_class; /* 1.34: the vendor's previews */
 static weapon_look_fn g_weapon_look;
 
-static struct { int rar, vehicle, refund, hud_edges, pack_icons; } S;
+static struct { int rar, vehicle, refund, hud_edges, pack_icons, blitz_flash, zodiac_flash; } S;
 static int g_ice_dirty = 1; /* look again at item 29's name (NG++'s Ice Gun) */
 static uint64_t g_fx_off, g_look_off; /* items whose Platinum effects / visuals the player turned off */
 
@@ -3941,6 +3941,7 @@ static void read_settings(void* user) {
     (void)user;
     S.refund = g_api->setting_bool(g_mod, "slim_refund");
     S.rar = g_api->setting_bool(g_mod, "raritanium_x3");
+    S.blitz_flash = g_api->setting_bool(g_mod, "blitz_flash_off"), S.zodiac_flash = g_api->setting_bool(g_mod, "zodiac_flash_off"); /* 1.0.17: flash_gate */
     S.pack_icons = g_api->setting_bool(g_mod, "pack_icons"); /* 1.0.14: a texture pack's weapon icons (emblems.h) */
     S.hud_edges = g_api->setting_bool(g_mod, "hud_edges"); /* 1.0.6: OpenRAC's HUD at Edges (the Raritanium counter follows) */
     S.vehicle = g_api->setting_bool(g_mod, "mining_vehicle");

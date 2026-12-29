@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-slims-endgame",
   "name": "Slim's Endgame",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "author": "Slim Cognito",
   "description": "Fully featured alternative to NG++ with a focus on greater challenge, progression and reward, built to feel seamless in the world of Going Commando.",
   "license": "MIT",
@@ -96,6 +96,20 @@
       "type": "bool",
       "default": true,
       "description": "Every version of the Zodiac hits enemies behind Ratchet, off-camera."
+    },
+    {
+      "key": "blitz_flash_off",
+      "name": "No Blitz Cannon Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The Blitz Cannon no longer flashes the whole screen white when it fires."
+    },
+    {
+      "key": "zodiac_flash_off",
+      "name": "No Zodiac Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The Zodiac no longer flashes the whole screen white when it fires."
     },
     {
       "key": "bronze_bolts",
