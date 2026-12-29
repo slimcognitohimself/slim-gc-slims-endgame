@@ -141,7 +141,7 @@ static int rc_tick(void) {
  * (level_run_callbacks_and_draw: a UI hook that answers 1, as the vehicle's does). So the count is drawn here with
  * the frame, from the game's own font: GetEffectTextureDescriptor(1)'s picture (g_effect_texture_entries[1]: its
  * 8-bit pixels and 32-bit CSM1 palette at g_effect_texture_data_base + its offsets x 16) made into one picture,
- * each glyph of g_font_glyphs_small ({u, v, top, advance}) a 16 x 16 cell of it, placed as FontPrintScaled does
+ * each glyph of g_font_glyphs_small (font_glyphs(): {u, v, top, advance}) a 16 x 16 cell of it, placed as FontPrintScaled does
  * (16 x scale square, top x scale down, advance x scale on) and centred as draw_line centres a HUD line, the
  * colour 0x80F0F0F0 the GS's way (texel x 240 >> 7, its alpha x 2). */
 static const uint32_t RC_FX_ENT[3] = {0x1B9740u, 0x1B96C0u, 0x1B9740u}, RC_FX_BASE[3] = {0x1B1604u, 0x1B1584u, 0x1B1604u};
@@ -177,8 +177,9 @@ static void rc_count(const openrac_overlay* o, float cx, float cy, float kx, flo
     char t[12];
     int n = 0, i;
     float x, w = 0.0f, xy[8], uv[8];
-    uint32_t g = D->glyphs;
-    if (!rc_font()) return;
+    uint32_t g = font_glyphs(); /* 1.0.11: the level's copy (R()), checked (' ' advances 5, 'A' at 0x0E000000), as the
+                                 * quick select's: the boot address (1.0.10's D->glyphs) drew every digit as the 'A' cell */
+    if (!g || !rc_font()) return;
     put_int(t, &n, g_rc_shown > 0 ? g_rc_shown : 0), t[n] = 0;
     for (i = 0; i < n; i++) w += (float)(int8_t)rd8(g + 4u * (uint8_t)t[i] + 3u);
     x = cx - w * 0.5f;

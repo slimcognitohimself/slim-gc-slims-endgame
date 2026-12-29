@@ -26,9 +26,9 @@ static float counter_alpha(void) { /* the bolt counter's fade, 0 to 1; 1 where i
     return c >= 0x80u ? 1.0f : (float)c / 128.0f;
 }
 static float text_px(const char* t) { /* the game's font: its glyph table's advance (byte 3), 16 px a glyph */
-    uint32_t glyphs = D->glyphs;
+    uint32_t glyphs = font_glyphs(); /* 1.0.11: the level's copy, checked (was the boot address, D->glyphs) */
     float w = 0;
-    int ok = rd8(glyphs + 0x20u * 4u + 3u) == 5;
+    int ok = glyphs != 0;
     for (; *t; t++) w += ok ? (float)rd8(glyphs + (uint32_t)(uint8_t)*t * 4u + 3u) : 11.0f;
     return w * HUD_SCALE;
 }
