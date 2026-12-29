@@ -25,6 +25,7 @@
  * pulsing as the game's do (its colour word 0x80F0C070 <-> 0x80F0F0F0), each to a lighter shade of its own colour. The overlay's top
  * layer, playing only, while the meter shows. Not drawn when another mod has hidden the game's pips
  * (shape 27's scale 0: HD HUD). */
+#define OH_MARK 0x7F7FFFFFu /* the pips' tile place's 4th word between ticks (FLT_MAX; the game sets 0) */
 #define OH_MAX 320
 #define OH_BASE 80555
 #define OH_LAST 3000
@@ -257,11 +258,18 @@ static void oh_tick(void) {
          * none while a level's own HUD (cb2) or the Mining HUD is up, none until play has run calmly for 60 ticks
          * (oh_calm: not held at loads, out of play, a far jump of Ratchet's), none at 0 health */
         static const uint32_t CB2[3] = {0x3F36Cu, 0x3F9F4u, 0x3FAA4u}, MINE[3] = {0x3F37Cu, 0x3FA04u, 0x3FAB4u};
-        uint32_t c = in_ram(m + 0xB4u) ? rd32(m + 0xB4u) : 0;
+        uint32_t c = in_ram(m + 0xB4u) ? rd32(m + 0xB4u) : 0, tp = in_ram(m + 0x24u) && !rd32(m + 0x24u) ? rd32(m + 0x10u) : 0;
         float fade = in_ram(c) ? (float)(rd32(c) >> 24) / 85.0f : 1.0f;
+        /* 1.0.7 (the user: Overhealth left up for a moment as the game pauses or a scene starts): drawn only in a
+         * tick the game drew its own pips in. meter_draw (UiMeter at m) runs only while the game draws its HUD
+         * (level_run_callbacks_and_draw: not in a scene, a menu, or under a hook that holds it) and the meter is
+         * shown (+0xC), and sets its tile sprite's place (+0x10, the widget's position, its own: +0x24 0) before
+         * each pip, its 4th word to 0. The mod marks that word after each tick: still marked, nothing drawn. */
+        int drawn = 1;
+        if (in_ram(tp) && in_ram(tp + 12u)) drawn = rd32(tp + 12u) != OH_MARK, wr32(tp + 12u, OH_MARK);
         if (fade > 1.0f) fade = 1.0f;
         if (in_ram(res) && in_ram(m + 0x400u) && (int32_t)rd32(R(D->game_mode)) == 0 && rd32(m + 0xCu) &&
-            (int32_t)rd32(m + 4u) == 80 && !oh_shape_hidden(res, 27) && hp > 0 && fade > 0.01f && g_oh_calm >= 60 &&
+            (int32_t)rd32(m + 4u) == 80 && !oh_shape_hidden(res, 27) && hp > 0 && fade > 0.01f && g_oh_calm >= 60 && drawn &&
             !rd32(res + CB2[D - DISCS]) && !rd32(res + MINE[D - DISCS])) {
             s.fade = fade;
             /* 0.0.95 (the user: ours don't breathe): the pips' colour is **(meter + 0x1C8) (DrawSegmentedRingMeter), which
