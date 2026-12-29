@@ -521,7 +521,7 @@ static void rs_tick(void) {
  * comma raised 7, cut by the list's rows) opens a page of two: the Death Tracker (the deaths of the game in play
  * and of each save on the memory card, as their records keep them, with the save's mode) and the Platinum and Gold
  * weapons' descriptions (the manifest's, as the launcher's settings show them). Read as each page opens. */
-static int g_rs_page = -1, g_rs_root = -1, g_rs_wpage = -1;
+static int g_rs_page = -1, g_rs_root = -1;
 static char g_rs_val[5][40];
 static const char* g_rs_choice[5];
 static openrac_ui_item g_rs_items[5];
@@ -604,23 +604,35 @@ static const char* const RS_WD[21][2] = {
     {"Gold Bomb Glove", "Kills throw a second bomb at the nearest enemy."},
     {"Gold Walloper", "Each kill gives 10% more damage, a 10% faster punch and 10% more reach for 30 s, stacking."},
 };
-#define RS_WRAP 34
-#define RS_WLINES 160
+/* 1.0.18 (the user): two pages, Platinum Weapons (RS_WD 0-15) and Gold Weapons (16-20), and the descriptions wrapped by
+ * the font's widths (font_glyphs(): each glyph's advance, byte 3) to the row's room instead of 34 characters: the room is
+ * 1.45 times the width of "Knockback on first and every", which the user's screenshot shows filling 1120 of the box's
+ * 1730 pixels after the indent (two spaces, was three). Without the glyph table each character counts 11. */
+#define RS_WRAP 63
+#define RS_WLINES 120
 static char g_rs_wtext[RS_WLINES][RS_WRAP + 1];
 static openrac_ui_item g_rs_witems[RS_WLINES];
-static void rs_wpage_fill(void) {
+static int g_rs_ppage = -1, g_rs_gpage = -1;
+static float rs_glyph(uint32_t glyphs, char c) { return glyphs ? (float)rd8(glyphs + (uint32_t)(uint8_t)c * 4u + 3u) : 11.0f; }
+static void rs_wpage_fill(int page) {
+    const int gold = page == g_rs_gpage, first = gold ? 16 : 0, last = gold ? 21 : 16;
+    const uint32_t glyphs = font_glyphs();
+    const char* ref = "Knockback on first and every";
     openrac_ui_content c;
+    float room = 0.0f;
     int w, n = 0;
-    for (w = 0; w < 21 && n < RS_WLINES - 2; w++) {
+    while (*ref) room += rs_glyph(glyphs, *ref++);
+    room *= 1.45f;
+    for (w = first; w < last && n < RS_WLINES - 2; w++) {
         const char* t = RS_WD[w][1];
-        if (w) g_rs_wtext[n][0] = 0, n++; /* a blank row between weapons */
+        if (w > first) g_rs_wtext[n][0] = 0, n++; /* a blank row between weapons */
         sappend(g_rs_wtext[n], 0, RS_WRAP + 1, RS_WD[w][0]), n++;
         while (*t && n < RS_WLINES) { /* the description, indented, cut at a space */
-            const int room = RS_WRAP - 3;
             int len = 0, cut = 0;
-            while (t[len] && len < room) { if (t[len] == ' ') cut = len; len++; }
+            float px = 0.0f;
+            while (t[len] && len < RS_WRAP - 2 && (px += rs_glyph(glyphs, t[len])) <= room) { if (t[len] == ' ') cut = len; len++; }
             if (t[len] && cut) len = cut;
-            copy_bytes(g_rs_wtext[n], "   ", 3), copy_bytes(g_rs_wtext[n] + 3, t, (size_t)len), g_rs_wtext[n][3 + len] = 0;
+            copy_bytes(g_rs_wtext[n], "  ", 2), copy_bytes(g_rs_wtext[n] + 2, t, (size_t)len), g_rs_wtext[n][2 + len] = 0;
             t += len;
             while (*t == ' ') t++;
             n++;
@@ -632,28 +644,28 @@ static void rs_wpage_fill(void) {
         g_rs_witems[w].kind = OPENRAC_UI_BUTTON, g_rs_witems[w].flags = 0, g_rs_witems[w].label = g_rs_wtext[w];
         g_rs_witems[w].choices = 0, g_rs_witems[w].choice_count = 0, g_rs_witems[w].choice = 0;
     }
-    c.size = sizeof c, c.title = "Platinum and Gold Weapons", c.items = g_rs_witems, c.item_count = (uint32_t)n, c.footer = 0, c.footer_count = 0;
-    g_api->ui_set(g_mod, g_rs_wpage, &c);
+    c.size = sizeof c, c.title = gold ? "Gold Weapons" : "Platinum Weapons", c.items = g_rs_witems, c.item_count = (uint32_t)n, c.footer = 0, c.footer_count = 0;
+    g_api->ui_set(g_mod, page, &c);
 }
 static void rs_wpage_fn(void* user, int page, const openrac_ui_event* e) {
-    (void)user, (void)page;
-    if (e && e->kind == OPENRAC_UI_SHOW) rs_wpage_fill();
+    (void)user;
+    if (e && e->kind == OPENRAC_UI_SHOW) rs_wpage_fill(page);
 }
 static void rs_root_fn(void* user, int page, const openrac_ui_event* e) {
-    static const char* const LABEL[2] = {"Death Tracker", "Platinum and Gold Weapons"};
-    static openrac_ui_item items[2];
+    static const char* const LABEL[3] = {"Death Tracker", "Platinum Weapons", "Gold Weapons"};
+    static openrac_ui_item items[3];
     openrac_ui_content c;
     int k;
     (void)user, (void)page;
     if (!e) return;
     if (e->kind == OPENRAC_UI_SHOW) {
-        for (k = 0; k < 2; k++)
+        for (k = 0; k < 3; k++)
             items[k].kind = OPENRAC_UI_BUTTON, items[k].flags = 0, items[k].label = LABEL[k], items[k].choices = 0, items[k].choice_count = 0, items[k].choice = 0;
-        c.size = sizeof c, c.title = "Endgame", c.items = items, c.item_count = 2, c.footer = 0, c.footer_count = 0;
+        c.size = sizeof c, c.title = "Endgame", c.items = items, c.item_count = 3, c.footer = 0, c.footer_count = 0;
         g_api->ui_set(g_mod, g_rs_root, &c);
     } else if (e->kind == OPENRAC_UI_CHOOSE && g_api->ui_open) {
-        if (e->item == 0 && g_rs_page >= 0) g_api->ui_open(g_mod, g_rs_page);
-        else if (e->item == 1 && g_rs_wpage >= 0) g_api->ui_open(g_mod, g_rs_wpage);
+        const int to = e->item == 0 ? g_rs_page : e->item == 1 ? g_rs_ppage : e->item == 2 ? g_rs_gpage : -1;
+        if (to >= 0) g_api->ui_open(g_mod, to);
     }
 }
 static void rs_page_make(const openrac_api* api) { /* from openrac_mod_load */
@@ -662,9 +674,10 @@ static void rs_page_make(const openrac_api* api) { /* from openrac_mod_load */
     if (!add || !api->ui_page || !api->ui_set) return; /* an OpenRAC before 1.43: no page */
     g_rs_root = api->ui_page(g_mod, 0, rs_root_fn, 0);
     g_rs_page = api->ui_page(g_mod, OPENRAC_UI_LIST, rs_page_fn, 0);
-    g_rs_wpage = api->ui_page(g_mod, OPENRAC_UI_LIST, rs_wpage_fn, 0);
+    g_rs_ppage = api->ui_page(g_mod, OPENRAC_UI_LIST, rs_wpage_fn, 0);
+    g_rs_gpage = api->ui_page(g_mod, OPENRAC_UI_LIST, rs_wpage_fn, 0);
     if (g_rs_root < 0 || add(g_mod, "Endgame", g_rs_root) != OPENRAC_HOOK_OK) {
-        g_rs_root = g_rs_page = g_rs_wpage = -1;
+        g_rs_root = g_rs_page = g_rs_ppage = g_rs_gpage = -1;
         log_("the Specials page could not be added", 0);
     }
 }
