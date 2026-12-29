@@ -1477,6 +1477,16 @@ static int32_t text_by_id_inner(int32_t id) {
  * blue-silver, in place of NG++'s tier colour. 0x00BBGGRR. */
 #define ICON_PLATINUM 0x00FFD4C0u
 #define ICON_OF(item) (IS_GOLD(item) ? 0x0040C8FFu : ICON_PLATINUM) /* a Gold weapon's: gold */
+#if defined(_WIN32)
+__declspec(dllimport) int __stdcall GetModuleHandleExA(unsigned long, const char*, void**);
+__declspec(dllimport) unsigned long __stdcall GetModuleFileNameA(void*, char*, unsigned long);
+int _mkdir(const char*);
+#define MAKE_DIR(p) _mkdir(p)
+#else
+#include <dlfcn.h>
+#include <sys/stat.h>
+#define MAKE_DIR(p) mkdir(p, 0755)
+#endif
 #include "emblems.h"
 
 /* The vendor's list icons: every entry's in platinum in the Platinum vendor; in a normal weapon
@@ -4088,16 +4098,6 @@ static void gold_prompt(int i) {
  * mod's folder (cache/NN/) and drawn as props (nothing of the game's is shipped with the mod), at the
  * user's places (g_disp; 0.0.95: the Gold Placer is gone, the places are fixed). Near a display
  * of a weapon owned and not Gold yet, the game's notice box asks Triangle to buy it (displays_tick). */
-#if defined(_WIN32)
-__declspec(dllimport) int __stdcall GetModuleHandleExA(unsigned long, const char*, void**);
-__declspec(dllimport) unsigned long __stdcall GetModuleFileNameA(void*, char*, unsigned long);
-int _mkdir(const char*);
-#define MAKE_DIR(p) _mkdir(p)
-#else
-#include <dlfcn.h>
-#include <sys/stat.h>
-#define MAKE_DIR(p) mkdir(p, 0755)
-#endif
 #define DISP_KNEE 0.45f  /* above his feet */
 #define DISP_SPIN 0.02f  /* a tick at 60 a second */
 typedef struct { int level, g; float at[3], face; } gdisp;

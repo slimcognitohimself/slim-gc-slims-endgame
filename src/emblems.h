@@ -138,21 +138,285 @@ static void em_restore(const em_tab* t) { /* the last borders back as they were,
         }
     g_em_n = 0;
 }
+/* --- a texture pack's weapon icons with the tier borders (1.0.15) --------------------------------- *
+ * OpenRAC finds a pack's picture by the hash of the texture's texels as it decodes them
+ * (texture_pack::image_hash: FNV-1a 64 over the width, the height, 4 bytes each, low first, then
+ * each texel's R, G, B, A, the alpha the GS's 0-128). A border changes the texels, so the pack's
+ * picture of the emblem is not found. With Texture Pack Weapon Icons on, each bordered emblem's
+ * picture is written into the user's own pack (<data>/texture_packs/rac2-<disc>/Endgame borders/,
+ * named by the bordered emblem's hash): the pack's own picture of the plain emblem (its SVG as it
+ * is, or its PNG) over the border, which is the same 32 x 32 texels the emblem itself gets (the
+ * tier's colour, the emblem's alpha spread 1.5 texels), smoothed to 128 x 128 as the game smooths them, as a PNG under it. The game reads the pack
+ * as it starts: a picture written now shows from the next start. Only pictures named by a hash
+ * (16 hex digits, .svg or .png) are looked for; a KTX2 one keeps the game's bordered emblem. */
+#if defined(_WIN32)
+typedef struct { unsigned long attr, t[6], hi, lo, r0, r1; char name[260], alt[14]; } pk_find;
+__declspec(dllimport) void* __stdcall FindFirstFileA(const char*, pk_find*);
+__declspec(dllimport) int __stdcall FindNextFileA(void*, pk_find*);
+__declspec(dllimport) int __stdcall FindClose(void*);
+#else
+#include <dirent.h>
+#endif
+#define PK_MAX 24
+static uint64_t g_pk_want[PK_MAX];       /* the plain emblems' hashes asked for */
+static char g_pk_src[PK_MAX][400];       /* their pictures in the pack ("" not found) */
+static int g_pk_n, g_pk_walked = -1;      /* g_pk_walked: g_pk_n when the pack was last walked */
+static char g_pk_dir[400];
+static int g_pk_dn = -1;
+static uint8_t g_pk_buf[1u << 20];
+static int pk_hex(const char* s, uint64_t* h) { /* "0123456789abcdef.svg" / ".png": 1 svg, 2 png */
+    int i;
+    uint64_t v = 0;
+    for (i = 0; i < 16; i++) {
+        char c = s[i];
+        if (c >= '0' && c <= '9') v = v << 4 | (uint64_t)(c - '0');
+        else if (c >= 'a' && c <= 'f') v = v << 4 | (uint64_t)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') v = v << 4 | (uint64_t)(c - 'A' + 10);
+        else return 0;
+    }
+    *h = v;
+    if ((s[16] == '.') && (s[17] | 32) == 's' && (s[18] | 32) == 'v' && (s[19] | 32) == 'g' && !s[20]) return 1;
+    if ((s[16] == '.') && (s[17] | 32) == 'p' && (s[18] | 32) == 'n' && (s[19] | 32) == 'g' && !s[20]) return 2;
+    return 0;
+}
+static int pk_pack(void) { /* the own pack's folder, with its separator; 0 none */
+    if (g_pk_dn >= 0) return g_pk_dn;
+    g_pk_dn = 0;
+    if (!g_api->plugins_folder) return 0;
+    {
+        int n = g_api->plugins_folder(g_pk_dir, 300);
+        while (n > 0 && (g_pk_dir[n - 1] == '/' || g_pk_dir[n - 1] == '\\')) n--;
+        while (n > 0 && g_pk_dir[n - 1] != '/' && g_pk_dir[n - 1] != '\\') n--; /* <data>/ */
+        if (n <= 0) return 0;
+        n = sappend(g_pk_dir, n, sizeof g_pk_dir, "texture_packs/rac2-");
+        n = sappend(g_pk_dir, n, sizeof g_pk_dir, D->version), n = sappend(g_pk_dir, n, sizeof g_pk_dir, "/");
+        g_pk_dir[n] = 0;
+        return g_pk_dn = n;
+    }
+}
+static void pk_found(const char* dir, int n, const char* name) {
+    uint64_t h;
+    int i;
+    if (!pk_hex(name, &h)) return;
+    for (i = 0; i < g_pk_n; i++)
+        if (g_pk_want[i] == h && !g_pk_src[i][0]) {
+            int m = sappend(g_pk_src[i], 0, sizeof g_pk_src[i], dir);
+            m = sappend(g_pk_src[i], n < m ? n : m, sizeof g_pk_src[i], name);
+            g_pk_src[i][m] = 0;
+        }
+}
+static void pk_walk(char* dir, int n, int depth) { /* dir: n chars ending in a separator */
+    if (depth > 6 || n > 330) return;
+#if defined(_WIN32)
+    {
+        pk_find f;
+        void* h;
+        dir[n] = '*', dir[n + 1] = 0;
+        h = FindFirstFileA(dir, &f);
+        dir[n] = 0;
+        if (h == (void*)(intptr_t)-1) return;
+        do {
+            if (f.name[0] == '.') continue;
+            if (f.attr & 0x10u) {
+                int m = sappend(dir, n, 400, f.name);
+                if (m < 398) dir[m] = '/', dir[m + 1] = 0, pk_walk(dir, m + 1, depth + 1);
+                dir[n] = 0;
+            } else pk_found(dir, n, f.name);
+        } while (FindNextFileA(h, &f));
+        FindClose(h);
+    }
+#else
+    {
+        DIR* d = opendir(dir);
+        struct dirent* e;
+        if (!d) return;
+        while ((e = readdir(d)) != 0) {
+            DIR* sub;
+            int m;
+            if (e->d_name[0] == '.') continue;
+            if (pk_hex(e->d_name, &(uint64_t){0})) { pk_found(dir, n, e->d_name); continue; }
+            m = sappend(dir, n, 400, e->d_name);
+            dir[m] = 0;
+            if (m < 398 && (sub = opendir(dir)) != 0) closedir(sub), dir[m] = '/', dir[m + 1] = 0, pk_walk(dir, m + 1, depth + 1);
+            dir[n] = 0;
+        }
+        closedir(d);
+    }
+#endif
+}
+static uint64_t pk_hash(const uint8_t* px, uint32_t pd) { /* image_hash of a 32 x 32 emblem: pixels px, palette pd */
+    uint64_t h = 1469598103934665603ull;
+    int i, k;
+    for (i = 0; i < 8; i++) h = (h ^ (i == 0 || i == 4 ? 32u : 0u)) * 1099511628211ull;
+    for (i = 0; i < 1024; i++) {
+        uint32_t c = em_col(pd, px[i]);
+        for (k = 0; k < 32; k += 8) h = (h ^ (c >> k & 0xFFu)) * 1099511628211ull;
+    }
+    return h;
+}
+static uint32_t g_pk_crc[256];
+static uint32_t pk_crc(uint32_t c, const uint8_t* p, int n) {
+    int i, k;
+    if (!g_pk_crc[1])
+        for (i = 0; i < 256; i++) {
+            uint32_t v = (uint32_t)i;
+            for (k = 0; k < 8; k++) v = v & 1u ? 0xEDB88320u ^ (v >> 1) : v >> 1;
+            g_pk_crc[i] = v;
+        }
+    for (i = 0; i < n; i++) c = g_pk_crc[(c ^ p[i]) & 0xFFu] ^ (c >> 8);
+    return c;
+}
+static uint8_t* pk_be(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24), p[1] = (uint8_t)(v >> 16), p[2] = (uint8_t)(v >> 8), p[3] = (uint8_t)v; return p + 4; }
+static uint8_t* pk_chunk(uint8_t* p, const char* type, const uint8_t* d, int n) {
+    uint8_t* t = p + 4;
+    int i;
+    p = pk_be(p, (uint32_t)n);
+    for (i = 0; i < 4; i++) *p++ = (uint8_t)type[i];
+    for (i = 0; i < n; i++) *p++ = d[i];
+    return pk_be(p, pk_crc(0xFFFFFFFFu, t, n + 4) ^ 0xFFFFFFFFu);
+}
+#define PK_S 128 /* the border's picture: 4 texels a texel, as OpenRAC draws a pack's SVG, smoothed as the game's texels are */
+#define PK_ROW (1 + PK_S * 4)
+#define PK_Z (2 + PK_S * (5 + PK_ROW) + 4)
+static int pk_png(uint8_t* out, uint32_t o) { /* the border (colour o, alpha g_em_d) as a PK_S x PK_S RGBA PNG; its length */
+    static uint8_t z[PK_Z];
+    static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+    uint8_t ih[13] = {0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0}, *p = out, *r = z + 2;
+    uint32_t a = 1, b = 0;
+    int i, y, x;
+    ih[3] = ih[7] = PK_S;
+    z[0] = 0x78, z[1] = 0x01;
+    for (y = 0; y < PK_S; y++) { /* a stored block a row */
+        int sy = y * 2 - 3, y0 = sy < 0 ? 0 : sy >> 3, fy = sy < 0 ? 0 : sy & 7, y1 = y0 < 31 ? y0 + 1 : 31; /* (y + 0.5) / 4 - 0.5 in eighths */
+        uint8_t* row;
+        *r++ = (uint8_t)(y == PK_S - 1), *r++ = (uint8_t)PK_ROW, *r++ = (uint8_t)(PK_ROW >> 8), *r++ = (uint8_t)~PK_ROW, *r++ = (uint8_t)(~PK_ROW >> 8);
+        row = r, *r++ = 0;
+        for (x = 0; x < PK_S; x++) {
+            int sx = x * 2 - 3, x0 = sx < 0 ? 0 : sx >> 3, fx = sx < 0 ? 0 : sx & 7, x1 = x0 < 31 ? x0 + 1 : 31;
+            int d = ((g_em_d[y0 * 32 + x0] * (8 - fx) + g_em_d[y0 * 32 + x1] * fx) * (8 - fy) +
+                     (g_em_d[y1 * 32 + x0] * (8 - fx) + g_em_d[y1 * 32 + x1] * fx) * fy + 32) / 64;
+            *r++ = (uint8_t)o, *r++ = (uint8_t)(o >> 8), *r++ = (uint8_t)(o >> 16), *r++ = (uint8_t)(d >= 128 ? 255 : (d * 255 + 64) / 128);
+        }
+        for (i = 0; i < PK_ROW; i++) a = (a + row[i]) % 65521u, b = (b + a) % 65521u;
+    }
+    pk_be(r, b << 16 | a);
+    for (i = 0; i < 8; i++) *p++ = sig[i];
+    p = pk_chunk(p, "IHDR", ih, 13);
+    p = pk_chunk(p, "IDAT", z, PK_Z);
+    p = pk_chunk(p, "IEND", 0, 0);
+    return (int)(p - out);
+}
+static void pk_b64(FILE* f, const uint8_t* p, int n) {
+    static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char q[4];
+    int i;
+    for (i = 0; i < n; i += 3) {
+        uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? (uint32_t)p[i + 1] << 8 : 0u) | (i + 2 < n ? p[i + 2] : 0u);
+        q[0] = T[v >> 18], q[1] = T[v >> 12 & 63], q[2] = i + 1 < n ? T[v >> 6 & 63] : '=', q[3] = i + 2 < n ? T[v & 63] : '=';
+        fwrite(q, 1, 4, f);
+    }
+}
+static const char* pk_attr(const char* tag, const char* end, const char* name, int* len) { /* an attribute's value in a tag */
+    int n = 0, k;
+    while (name[n]) n++;
+    for (; tag + n + 2 < end; tag++)
+        if ((tag[0] == ' ' || tag[0] == '\n' || tag[0] == '\t' || tag[0] == '\r')) {
+            for (k = 0; k < n && tag[1 + k] == name[k]; k++) {}
+            if (k == n && tag[1 + n] == '=' && (tag[2 + n] == '"' || tag[2 + n] == '\'')) {
+                const char* v = tag + 3 + n;
+                for (*len = 0; v + *len < end && v[*len] != tag[2 + n]; (*len)++) {}
+                return v;
+            }
+        }
+    return 0;
+}
+static void pk_put(FILE* f, const char* s) { int n = 0; while (s[n]) n++; fwrite(s, 1, (size_t)n, f); }
+/* The pack's picture `src` of the plain emblem over the border (colour o), into the pack as `h`'s. */
+static int pk_write(const char* src, uint64_t h, uint32_t o) {
+    static uint8_t png[8 + 25 + 12 + PK_Z + 12 + 16];
+    char out[440], wv[24], hv[24];
+    const char *svg = 0, *tag = 0, *v;
+    int n, k, len = 0, kind, pn, wl = 0, hl = 0, i;
+    uint64_t dummy;
+    FILE* f;
+    for (k = 0; src[k]; k++) {}
+    while (k > 0 && src[k - 1] != '/') k--;
+    kind = pk_hex(src + k, &dummy);
+    n = sappend(out, 0, sizeof out, g_pk_dir);
+    n = sappend(out, n, sizeof out, "Endgame borders"), out[n] = 0, MAKE_DIR(out);
+    n = sappend(out, n, sizeof out, "/");
+    for (i = 60; i >= 0; i -= 4) out[n++] = "0123456789abcdef"[h >> i & 15u];
+    n = sappend(out, n, sizeof out, ".svg"), out[n] = 0;
+    if ((f = fopen(out, "rb")) != 0) { fclose(f); return 2; } /* written before */
+    if (!(f = fopen(src, "rb"))) return 0;
+    len = (int)fread(g_pk_buf, 1, sizeof g_pk_buf - 1, f);
+    fclose(f);
+    if (len <= 0 || len >= (int)sizeof g_pk_buf - 1) return 0;
+    g_pk_buf[len] = 0;
+    if (kind == 1) { /* the SVG's root tag: its size, and the rest as it is, inside ours */
+        for (k = 0; k + 4 < len; k++) {
+            if (g_pk_buf[k] == '<' && g_pk_buf[k + 1] == '!' && g_pk_buf[k + 2] == '-' && g_pk_buf[k + 3] == '-') { /* a comment */
+                for (k += 4; k + 2 < len && !(g_pk_buf[k] == '-' && g_pk_buf[k + 1] == '-' && g_pk_buf[k + 2] == '>'); k++) {}
+                continue;
+            }
+            if (g_pk_buf[k] == '<' && g_pk_buf[k + 1] == 's' && g_pk_buf[k + 2] == 'v' && g_pk_buf[k + 3] == 'g' && g_pk_buf[k + 4] <= ' ') break;
+        }
+        if (k + 4 >= len) return 0;
+        svg = (const char*)g_pk_buf + k;
+        for (tag = svg; *tag && *tag != '>'; tag++) {}
+        if (!*tag) return 0;
+        if ((v = pk_attr(svg, tag, "width", &k)) && k < 20) for (wl = 0; wl < k && ((v[wl] >= '0' && v[wl] <= '9') || v[wl] == '.'); wl++) wv[wl] = v[wl];
+        if ((v = pk_attr(svg, tag, "height", &k)) && k < 20) for (hl = 0; hl < k && ((v[hl] >= '0' && v[hl] <= '9') || v[hl] == '.'); hl++) hv[hl] = v[hl];
+        if ((!wl || !hl) && (v = pk_attr(svg, tag, "viewBox", &k)) != 0) { /* its third and fourth numbers */
+            int s = 0, j = 0;
+            for (wl = hl = 0; j < k; s++) {
+                while (j < k && (v[j] == ' ' || v[j] == ',')) j++;
+                for (i = 0; j < k && v[j] != ' ' && v[j] != ',' && i < 20; j++, i++)
+                    if (s == 2) wv[wl++] = v[j];
+                    else if (s == 3) hv[hl++] = v[j];
+            }
+        }
+        if (!wl || !hl) return 0;
+    } else wv[0] = '3', wv[1] = '2', hv[0] = '3', hv[1] = '2', wl = hl = 2;
+    wv[wl] = 0, hv[hl] = 0;
+    pn = pk_png(png, o);
+    if (!(f = fopen(out, "wb"))) return 0;
+    pk_put(f, "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"");
+    pk_put(f, wv), pk_put(f, "\" height=\""), pk_put(f, hv), pk_put(f, "\" viewBox=\"0 0 "), pk_put(f, wv), pk_put(f, " "), pk_put(f, hv), pk_put(f, "\"");
+    if (svg && (v = pk_attr(svg, tag, "data-max-alpha", &k)) != 0 && k < 4) pk_put(f, " data-max-alpha=\""), fwrite(v, 1, (size_t)k, f), pk_put(f, "\"");
+    pk_put(f, "><image width=\""), pk_put(f, wv), pk_put(f, "\" height=\""), pk_put(f, hv), pk_put(f, "\" xlink:href=\"data:image/png;base64,");
+    pk_b64(f, png, pn), pk_put(f, "\"/>");
+    if (svg) fwrite(svg, 1, (size_t)(len - (int)(svg - (const char*)g_pk_buf)), f);
+    else pk_put(f, "<image width=\"32\" height=\"32\" xlink:href=\"data:image/png;base64,"), pk_b64(f, g_pk_buf, len), pk_put(f, "\"/>");
+    pk_put(f, "</svg>\n");
+    fclose(f);
+    return 1;
+}
+/* Emblem w bordered (its plain pixels px, palette opd; now g_em_out in pd, border o): its pack picture. */
+static int pk_emblem(const uint8_t* px, uint32_t opd, uint32_t pd, uint32_t o) {
+    uint64_t plain = pk_hash(px, opd), now = pk_hash(g_em_out, pd);
+    int i;
+    if (!pk_pack()) return 0;
+    for (i = 0; i < g_pk_n && g_pk_want[i] != plain; i++) {}
+    if (i == g_pk_n) {
+        if (g_pk_n == PK_MAX) return 0;
+        g_pk_want[g_pk_n] = plain, g_pk_src[g_pk_n++][0] = 0;
+    }
+    if (!g_pk_src[i][0] && g_pk_walked != g_pk_n) { /* the pack walked again only for an emblem not asked for before */
+        static char dir[400];
+        int n = sappend(dir, 0, sizeof dir, g_pk_dir);
+        dir[n] = 0, g_pk_walked = g_pk_n, pk_walk(dir, n, 0);
+    }
+    return g_pk_src[i][0] ? pk_write(g_pk_src[i], now, o) : -1;
+}
 static void em_apply(const em_tab* t) {
     uint32_t h = t->hdr, pa = h + 0x14u, ia = h + 0x34u;
-    int np = rd16(h + 2u), p0 = (int32_t)rd32(pa), w, p, x, done = 0, room = 0, k;
+    int np = rd16(h + 2u), p0 = (int32_t)rd32(pa), w, p, x, done = 0, room = 0, k, pk_new = 0, pk_had = 0, pk_none = 0;
     char b[300];
     int m = sappend(b, 0, sizeof b, "Tier borders:");
     em_restore(t);
     g_em_hdr = h;
     for (w = 0; w < TIER_WEAPONS; w++) g_em_tint[w] = 0;
-    if (S.pack_icons) { /* 1.0.14 (the user): a texture pack's weapon icons. OpenRAC finds a pack's picture by the hash of the
-                         * emblem's own texels (texture_pack::image_hash), which a border changes: with the setting on, no
-                         * border is drawn in, so the pack's icons show; Hyper to Experimental take their tier's solid colour
-                         * (item_colors), as Carbonox and up do */
-        log_("Tier borders: off (Texture Pack Weapon Icons on): tiers shown by their solid colour", 0);
-        return;
-    }
     /* the palettes only bank 1's pictures use, and the entries they use */
     for (x = 0; x < EM_PALS; x++) {
         g_em_ok[x] = em_in1(pa, p0 + x);
@@ -191,6 +455,10 @@ static void em_apply(const em_tab* t) {
             if (!g_em_ok[x] || !in_ram(pd) || !em_build(x, pd, g_em[g_em_n].px, opd, o)) continue;
             for (k = 0; k < 1024; k++) wr8(img + (uint32_t)k, g_em_out[k]);
             wr16(t->pairs + 4u * (uint32_t)pair, (uint16_t)(p0 + x));
+            if (S.pack_icons) { /* 1.0.15: the pack's picture of it, bordered */
+                int r = pk_emblem(g_em[g_em_n].px, opd, pd, o);
+                pk_new += r == 1, pk_had += r == 2, pk_none += r <= 0;
+            }
             g_em[g_em_n].sum = em_sum(img);
             g_em[g_em_n++].now = p0 + x, g_em_tint[w] = tint, done++;
             break;
@@ -199,6 +467,10 @@ static void em_apply(const em_tab* t) {
     }
     m = sappend(b, m, sizeof b, " "), put_int(b, &m, done), m = sappend(b, m, sizeof b, " emblems bordered");
     if (room) m = sappend(b, m, sizeof b, " (those without room keep their solid colour)");
+    if (S.pack_icons && (pk_new | pk_had | pk_none)) {
+        m = sappend(b, m, sizeof b, "; texture pack: "), put_int(b, &m, pk_new), m = sappend(b, m, sizeof b, " bordered pictures written (shown from the next start), ");
+        put_int(b, &m, pk_had), m = sappend(b, m, sizeof b, " there already, "), put_int(b, &m, pk_none), m = sappend(b, m, sizeof b, " without a pack picture (svg/png) of the plain emblem");
+    }
     b[m] = 0, log_(b, 0);
 }
 static void em_reset(void) { g_em_n = 0, g_em_sig = 0, g_em_codes = -1, g_em_tries = 0; } /* a new level: its HUD loaded afresh, nothing to put back */

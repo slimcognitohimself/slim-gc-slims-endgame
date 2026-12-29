@@ -60,7 +60,7 @@
       "name": "Texture Pack Weapon Icons",
       "type": "bool",
       "default": false,
-      "description": "Turn on if a texture pack replaces the weapon icons: Hyper to Experimental weapons then show their tier by colour instead of a border, so the pack's icons are used."
+      "description": "Turn on if your texture pack replaces the weapon icons: the bordered icons of Hyper to Experimental weapons are added to your pack, made from its own icons, and show from the next start."
     },
     {
       "key": "hud_edges",
