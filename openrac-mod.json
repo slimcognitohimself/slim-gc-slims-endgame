@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-slims-endgame",
   "name": "Slim's Endgame",
-  "version": "1.0.24",
+  "version": "1.0.25",
   "author": "Slim Cognito",
   "description": "Fully featured alternative to NG++ with a focus on greater challenge, progression and reward, built to feel seamless in the world of Going Commando.",
   "license": "MIT",
@@ -103,6 +103,13 @@
       "type": "bool",
       "default": true,
       "description": "The Zodiac no longer flashes the whole screen white when it fires."
+    },
+    {
+      "key": "hk22_flash_off",
+      "name": "No HK22 Gun Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The HK22 Gun's missiles no longer flash the whole screen white when they explode (the Seeker Gun's too: the same missiles)."
     },
     {
       "key": "bronze_bolts",

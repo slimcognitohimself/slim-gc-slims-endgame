@@ -380,9 +380,28 @@ static void flash_post(void) {
         wr32(pv + 8u, 64u); /* grey 128 - 2 x 64 = 0 when the flash is drawn; its own value back before the next update */
     }
 }
+/* 1.0.25 (the user): the HK22 Gun's flash, its own setting, on by default. Each of its missiles (class 0xD01,
+ * UpdateHomingProjectile, which the Seeker Gun fires too) hits through seeker_apply_projectile_hit, whose
+ * SpawnExplosion(position, 0.75, shake 1, puffs 0, 1, 0, sparks 20, trails 45, orient 1, shockwave 0, extra 1, flags 0)
+ * makes an explosion moby (class 0x13A0, follow_target_update). Its draw, flash_draw_and_sprite, adds grey 128 over
+ * the whole screen (gfx_draw_colored_rectangle, GS_BLEND_ADD) on its first frame or two while pvars s32 +0x1C (extra,
+ * the draw's "flash") is not 0; nothing else reads it after the explosion is made. So before the explosion's first
+ * update (both timers still 60) with the seeker hit's own counts (no other SpawnExplosion call has puffs 0, 1, 0), it
+ * is set to 0: the explosion, its sparks, trails and light are the game's. */
+static int g_hk_flash_said = -9;
+static void hk22_flash(uint32_t m) {
+    uint32_t pv = rd32(m + 0x68u);
+    if (!in_ram(pv) || rd16(pv) != 60 || rd16(pv + 2u) != 60 || rd32(pv + 0x1Cu) != 1 || rd32(pv + 0x20u) != 0 ||
+        rd32(pv + 0x24u) != 1 || rd32(pv + 0x28u) != 0 || rd32(pv + 0x2Cu) != 20 || rd32(pv + 0x30u) != 45 || rd32(pv + 0x34u) != 0)
+        return;
+    wr32(pv + 0x1Cu, 0);
+    if (g_hk_flash_said != g_level) g_hk_flash_said = g_level, log_("HK22 flash held back (its missile's explosion)", 0);
+}
 static int bronze_gate(void* user, int slot, int phase) {
     uint32_t m;
     (void)user;
+    if (phase != OPENRAC_MOBY_AFTER && S.hk22_flash && rd16(moby_base() + 0x100u * (uint32_t)slot + 0xAAu) == 0x13A0u)
+        hk22_flash(moby_base() + 0x100u * (uint32_t)slot); /* 1.0.25 */
     if (phase == OPENRAC_MOBY_AFTER && g_glow_swapped) glow_set(0), g_glow_swapped = 0; /* 0.0.102 */
     else if (phase != OPENRAC_MOBY_AFTER && g_glow_w_level == g_level && gold_bolt_slot(slot)) glow_set(1), g_glow_swapped = 1;
     if (phase == OPENRAC_MOBY_AFTER) {

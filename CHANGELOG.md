@@ -11,6 +11,7 @@
   - Platinum Weapons and Gold Weapons: what every Platinum and Gold weapon does, on scrolling pages.
 - **Texture packs:** the tier borders are drawn by the game itself round whatever icon it draws (1.0.24), so a texture pack's weapon icons, HD or not, get them as soon as a weapon is tiered, with no setting and no restart.
 - **No Blitz Cannon Screen Flash** and **No Zodiac Screen Flash** settings (on by default): the white flash over the whole screen when they fire is removed.
+- **No HK22 Gun Screen Flash** setting (on by default): the white flash over the whole screen when its missiles explode is removed.
 - Tier borders are thinner (1.5 pixels, was 2).
 - The tiered Clank Shocker's icon uses the Clank Zapper's white.
 - **Walloper:** its punch now does the damage of its version (V1 3, Mega 30, the tiers their own); the game always did 3.
