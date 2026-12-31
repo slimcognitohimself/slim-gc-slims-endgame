@@ -16,6 +16,7 @@
 - Tier borders are thinner (1.5 pixels, was 2).
 - The tiered Clank Shocker's icon uses the Clank Zapper's white.
 - **Walloper:** its punch now does the damage of its version (V1 3, Mega 30, the tiers their own); the game always did 3.
+- Other mods can tell when a save's run is held at the game's own difficulty ("Hold the difficulty until the next run"), so Model Swap Framework's Carbonox scaling can stand down for it.
 - **Grelbin and Yeedil:** enemies' health rises 10% faster each Challenge Mode than on the other planets (bosses unchanged).
 - **Wrench:** hits on enemies and bosses scale with Challenge Mode's enemy health from Challenge Mode 3 on.
 - Kills finished by the mod's own hits give XP to the weapon that made them; run-kill XP keeps rising with the catch-up bonus.

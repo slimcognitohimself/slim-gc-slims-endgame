@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.29"
+#define SE_VERSION "1.0.30"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -5418,6 +5418,14 @@ static void check_order(void) {
 
 static void mods_loaded(void* user) { (void)user; check_order(); }
 
+/* 1.0.30 (the user, 1 Jan): other mods can ask whether the loaded save's run is held at the game's own difficulty (the
+ * hold prompt's "Hold the difficulty until the next run", kept per save in the book's record): its enemies' damage is
+ * then the game's own, so Model Swap Framework's Carbonox scaling stops. Service "rac2-slims-endgame/difficulty" 1
+ * (OpenRAC 1.42 on): { uint32_t size; int (*vanilla_damage)(void); }, 1 while held, else 0. Game thread. */
+typedef struct se_difficulty { uint32_t size; int (*vanilla_damage)(void); } se_difficulty;
+static int se_vanilla_damage(void) { return D && g_dhold && g_dhold == cycle() + 1; }
+static const se_difficulty g_se_difficulty = {sizeof g_se_difficulty, se_vanilla_damage};
+
 OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod) {
     int i;
     g_api = api;
@@ -5502,6 +5510,8 @@ OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod
     if (api->api_minor >= 42 && api->size >= offsetof(openrac_api, on_mods_loaded) + sizeof(void*) && api->on_mods_loaded &&
         api->on_mods_loaded(mod, mods_loaded, 0) == OPENRAC_OK) {}
     else check_order();
+    if (api->api_minor >= 42 && api->size >= offsetof(openrac_api, service_provide) + sizeof(void*) && api->service_provide)
+        api->service_provide(mod, "rac2-slims-endgame/difficulty", 1, &g_se_difficulty, sizeof g_se_difficulty);
     rs_page_make(api); /* 1.0.5: the deaths on the pause menu's Specials page (OpenRAC 1.43 on) */
     log_(VERSION_LINE, 0);
     log_(D->name, 0);
