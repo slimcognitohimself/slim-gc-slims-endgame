@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.27"
+#define SE_VERSION "1.0.28"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -5378,7 +5378,7 @@ static int same_text(const char* a, const char* b) {
 static void check_order(void) {
     static const char* const ID[2] = {"rac2-platinum-weapons", "ng-plus-plus"};
     static const char* const NAME[2] = {"Platinum Weapons", "NG++"};
-    int i, k, count, self = -1, aim = -1;
+    int i, k, count, self = -1, aim = -1, msf = -1;
     if (g_api->api_minor < 14 || !g_api->mod_count) return;
     count = g_api->mod_count();
     for (i = 0; i < count; i++) {
@@ -5387,6 +5387,7 @@ static void check_order(void) {
         if (g_api->mod_entry(i, &e) != OPENRAC_HOOK_OK || !e.id) continue;
         if (same_text(e.id, "rac2-slims-endgame")) self = i;
         if (same_text(e.id, "rac2-dead-aim")) aim = i;
+        if (same_text(e.id, "rac2-model-swap-framework")) msf = i;
         for (k = 0; k < 2; k++) {
             const char* id;
             int j, hit = 0;
@@ -5400,6 +5401,14 @@ static void check_order(void) {
             g_api->log(g_mod, OPENRAC_LOG_WARN, k ? "NG++ is on: Slim's Endgame and NG++ are incompatible, turn one off in the Mods tab"
                                                  : "Platinum Weapons is on: Slim's Endgame replaces it, turn it off in the Mods tab");
         }
+    }
+    /* 1.0.28 (the user, 31 Dec): Model Swap Framework's Carbonox judges a hit by the points it is handed, after this
+     * mod's difficulty has raised them: its Hero_TakeDamage hook must run inside this one, so it loads first (the
+     * mod loaded last runs first). The manifest asks the launcher for that order; this says so if it isn't. */
+    if (self >= 0 && msf > self) {
+        g_order_msf = 1;
+        g_api->log(g_mod, OPENRAC_LOG_WARN, "Model Swap Framework loads after Slim's Endgame: Carbonox's protection would judge hits before "
+                                            "the difficulty raises them; switch Slim's Endgame off and on in the Mods tab to load it after");
     }
     g_deadaim_on = aim >= 0;
     if (self >= 0 && aim > self) /* 1.0.2: the pad callbacks in load order (see pad()) */

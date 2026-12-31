@@ -203,20 +203,26 @@ static void hud_tick(void) {
  * run beside is on (check_order finds them: Platinum Weapons, its older self, and any NG++). Drawn in
  * every phase (play, menus, scenes), in the copy of the game's notice box, with the port's overlay font. */
 static const char* g_clash[2];
-static int g_clash_n, g_clash_frames;
+static int g_clash_n, g_clash_frames, g_order_msf; /* 1.0.28: Model Swap Framework loaded after this mod (check_order) */
 #define CLASH_FRAMES 900
 static void clash_overlay(const openrac_overlay* o) {
     char line[3][96];
     int n = 0, i, m;
     float a, h = 13.0f, gap = 4.0f, w = 0.0f, x, y, bh;
-    if (!g_clash_n || g_clash_frames >= CLASH_FRAMES || !o->text || !o->text_width) return;
+    if ((!g_clash_n && !g_order_msf) || g_clash_frames >= CLASH_FRAMES || !o->text || !o->text_width) return;
     g_clash_frames++;
     a = g_clash_frames < 20 ? (float)g_clash_frames / 20.0f : g_clash_frames > CLASH_FRAMES - 40 ? (float)(CLASH_FRAMES - g_clash_frames) / 40.0f : 1.0f;
-    m = sappend(line[n], 0, 96, "Slim's Endgame can't run with ");
-    for (i = 0; i < g_clash_n; i++) m = sappend(line[n], m, 96, i ? " or " : ""), m = sappend(line[n], m, 96, g_clash[i]);
-    line[n][m] = 0, n++;
-    m = sappend(line[n], 0, 96, "The two mods are incompatible."), line[n][m] = 0, n++;
-    m = sappend(line[n], 0, 96, "Turn one off in the launcher's Mods tab."), line[n][m] = 0, n++;
+    if (g_clash_n) {
+        m = sappend(line[n], 0, 96, "Slim's Endgame can't run with ");
+        for (i = 0; i < g_clash_n; i++) m = sappend(line[n], m, 96, i ? " or " : ""), m = sappend(line[n], m, 96, g_clash[i]);
+        line[n][m] = 0, n++;
+        m = sappend(line[n], 0, 96, "The two mods are incompatible."), line[n][m] = 0, n++;
+        m = sappend(line[n], 0, 96, "Turn one off in the launcher's Mods tab."), line[n][m] = 0, n++;
+    } else { /* 1.0.28: the load order with Model Swap Framework */
+        m = sappend(line[n], 0, 96, "Model Swap Framework must load before Slim's Endgame."), line[n][m] = 0, n++;
+        m = sappend(line[n], 0, 96, "Carbonox's protection depends on it."), line[n][m] = 0, n++;
+        m = sappend(line[n], 0, 96, "Switch Slim's Endgame off and on in the Mods tab."), line[n][m] = 0, n++;
+    }
     for (i = 0; i < n; i++) { float tw = o->text_width(o->context, h, line[i]); if (tw > w) w = tw; }
     bh = (float)n * h + (float)(n - 1) * gap + 12.0f;
     x = 256.0f - (w + 24.0f) * 0.5f, y = 224.0f - bh * 0.5f;

@@ -36,6 +36,7 @@
 - "&" drew as the Cross button; the weapon descriptions page didn't scroll and its text didn't fit.
 - The Gold Bolt light is removed.
 - The difficulty's enemy damage (and the crystal-fed enemies' extra damage) never applied: every enemy hit Ratchet for the game's own damage. It now applies as the tables say.
+- Slim's Endgame loads after Model Swap Framework (so Carbonox's protection sees hits after the difficulty raises them), and says so on screen if the order is the other way.
 - The Platinum Meteor Gun fired only two ways on the Jamming Array's gravity; it now fires level along Ratchet's facing on any gravity.
 - Snivelak's mech took the difficulty's enemy health (its class data marks it a creature, so it was treated as an ordinary enemy: Casual CM3 took 1/6 of each hit). It is now as the game has it on every difficulty.
 - The Raritanium counter's draw could stop the game drawing the HUD and menus for a frame (pausing in the Mining Vehicle).
