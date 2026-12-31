@@ -83,13 +83,22 @@ static int player_side(uint32_t m) {
     int c = in_ram(m) ? (int16_t)rd16(m + 0xAA) : -1;
     return c == 4031 || c == 3412 || c == 3262 || (c >= 4305 && c <= 4325) || (c >= 4742 && c <= 4744);
 }
+/* 1.0.29 (the user, 1 Jan): Grelbin's and Yeedil's enemies' health rises 10% faster a run than the rest's: this run's
+ * rise over the first playthrough's figure x1.1, to the same most. Bosses (the Protopet), XP and the wrench as before. */
+static float enemy_health(int hc, uint32_t victim) {
+    const curve* c = &CURVES[hc][0];
+    float f = figure_of(hc, 0);
+    if ((g_level == 19 || g_level == 20) && !is_boss(victim) && f > c->run[0])
+        if ((f = c->run[0] + (f - c->run[0]) * 1.1f) > c->most) f = c->most;
+    return f;
+}
 static float hit_divisor(uint32_t victim) {
     int hc = g_mode == 2 && !maktar_boss(victim);
     if (giant_clank() || clank_section()) return 1.0f;
     if (space_level() && (player_side(victim) || g_power_core)) return 1.0f; /* 0.0.73: the Power Core: the game's own (space.h) */
     if (g_level == 25 && g_mode == 2 && cycle() == 0) return 1.0f; /* 0.0.72: Hardcore's first playthrough: Wupash as the game has it */
     /* 0.0.46: an enemy fed by crystals takes 20% less again for each (crystals.h) */
-    return figure_of(hc, 0) * (is_boss(victim) ? figure_of(hc, 2) : 1.0f) / crystal_taken(victim);
+    return enemy_health(hc, victim) * (is_boss(victim) ? figure_of(hc, 2) : 1.0f) / crystal_taken(victim);
 }
 
 /* 1.0.26 (a tester: a whole clip of a Seraph RYNO II barely marked the mech, Casual CM3; the user: its health is never
