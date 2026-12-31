@@ -34,4 +34,5 @@
 - The Timed Tag Team's time on the ROUND panel not showing.
 - "&" drew as the Cross button; the weapon descriptions page didn't scroll and its text didn't fit.
 - The Gold Bolt light is removed.
+- Snivelak's mech took the difficulty's enemy health (its class data marks it a creature, so it was treated as an ordinary enemy: Casual CM3 took 1/6 of each hit). It is now as the game has it on every difficulty.
 - The Raritanium counter's draw could stop the game drawing the HUD and menus for a frame (pausing in the Mining Vehicle).

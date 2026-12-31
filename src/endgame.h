@@ -10,7 +10,7 @@
  * sent) is multiplied by enemy damage, the fraction carried to the next hit; falls and lava aren't.
  * Bosses (as the user listed them): Oozla's Swamp Monster I (arms, eye) and II, Maktar's Chainblade
  * and B2 Brawler, Endako's Thug helicopter, Siberius' Thief, Joba's Arachnoid and Megapede, Yeedil's
- * Mutant Protopet; not Snivelak's mech, not the Giant Clank fights.
+ * Mutant Protopet; not Snivelak's mech (no division of any kind: mech_part, 1.0.26), not the Giant Clank fights.
  *
  * Experience (Moby_RecordDeath: the game's SetDeathBits adds a kill's XP to the killing weapon's count,
  * g_weaponXp, and Ratchet's, g_player_stats +0xC; the mod takes both before and after and reshapes
@@ -92,6 +92,29 @@ static float hit_divisor(uint32_t victim) {
     return figure_of(hc, 0) * (is_boss(victim) ? figure_of(hc, 2) : 1.0f) / crystal_taken(victim);
 }
 
+/* 1.0.26 (a tester: a whole clip of a Seraph RYNO II barely marked the mech, Casual CM3; the user: its health is never
+ * to be touched): the mech (class 3961) and its arms (class 2024) are MOBY_TYPE_CREATURE in Snivelak's class data
+ * (LEVEL16.WAD core, class +0x46 = 5), so enemy() took them for enemies and every hit they read was divided by enemy
+ * health (Casual CM3 /6). UpdateSnivelakBossDamage reads its hit on the mech, then its body, then either arm (pvars
+ * +0x1F0, +0x238, +0x23C): none of the four is touched now, as the game has them. */
+static uint32_t g_mp_mech;
+static int g_mp_level = -2, g_mp_looked = -1;
+static int mech_part(uint32_t m) {
+    uint32_t pv, x, end;
+    if (g_level != 16 || !in_ram(m)) return 0;
+    if (rd16(m + 0xAA) == 3961) return 1;
+    if (g_mp_level != g_level) g_mp_level = g_level, g_mp_mech = 0, g_mp_looked = -1;
+    if (!g_mp_mech || !in_ram(g_mp_mech) || rd16(g_mp_mech + 0xAA) != 3961) {
+        if (g_mp_looked == g_now) return 0; /* looked for this tick */
+        g_mp_looked = g_now, g_mp_mech = 0, end = moby_end();
+        for (x = moby_base(); in_ram(x) && x + 0x100u <= end; x += 0x100u)
+            if (rd16(x + 0xAA) == 3961 && rd8(x + 0x20) < 0x80) { g_mp_mech = x; break; }
+        if (!g_mp_mech) return 0;
+    }
+    pv = rd32(g_mp_mech + 0x68u);
+    return in_ram(pv) && (m == rd32(pv + 0x1F0u) || m == rd32(pv + 0x238u) || m == rd32(pv + 0x23Cu));
+}
+
 /* Moby_PostHit's original (the division is at the read, hit_divide: not every hit comes this way) */
 static void post_scaled(uint32_t victim, uint32_t request) { g_post_original(victim, request); }
 
@@ -107,6 +130,7 @@ static void hit_divide(uint32_t moby, uint32_t hit) {
     int k = (int)((hit >> 6) & 63u);
     float d = rdf(hit + 0x2C), div, mult;
     if (!D || moby == hero_moby() || moby == rd32(D->hero + 0x1830u) || !(d > 0.0f && d < 100000.0f)) return;
+    if (mech_part(moby)) return; /* 1.0.26: Snivelak's mech, as the game has it */
     if (g_level == 2 && in_ram(moby)) { /* the arena bosses: a hit read (their first defeat's proof, arena_tick) */
         int c = (int16_t)rd16(moby + 0xAA);
         if (c == 2552) g_arena_hit[0] = g_now;
