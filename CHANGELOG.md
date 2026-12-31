@@ -12,6 +12,7 @@
 - **Texture packs:** the tier borders are drawn by the game itself round whatever icon it draws (1.0.24), so a texture pack's weapon icons, HD or not, get them as soon as a weapon is tiered, with no setting and no restart.
 - **No Blitz Cannon Screen Flash** and **No Zodiac Screen Flash** settings (on by default): the white flash over the whole screen when they fire is removed.
 - **No HK22 Gun Screen Flash** setting (on by default): the white flash over the whole screen when its missiles explode is removed.
+- **Light Sensitivity** section at the top of the settings: the Blitz Cannon, Zodiac and HK22 Gun flash options, plus **No Vaporizer Screen Flash** and **No Nanotech Upgrade Screen Flash** (both on by default).
 - Tier borders are thinner (1.5 pixels, was 2).
 - The tiered Clank Shocker's icon uses the Clank Zapper's white.
 - **Walloper:** its punch now does the damage of its version (V1 3, Mega 30, the tiers their own); the game always did 3.
@@ -34,5 +35,7 @@
 - The Timed Tag Team's time on the ROUND panel not showing.
 - "&" drew as the Cross button; the weapon descriptions page didn't scroll and its text didn't fit.
 - The Gold Bolt light is removed.
+- The difficulty's enemy damage (and the crystal-fed enemies' extra damage) never applied: every enemy hit Ratchet for the game's own damage. It now applies as the tables say.
+- The Platinum Meteor Gun fired only two ways on the Jamming Array's gravity; it now fires level along Ratchet's facing on any gravity.
 - Snivelak's mech took the difficulty's enemy health (its class data marks it a creature, so it was treated as an ordinary enemy: Casual CM3 took 1/6 of each hit). It is now as the game has it on every difficulty.
 - The Raritanium counter's draw could stop the game drawing the HUD and menus for a frame (pausing in the Mining Vehicle).

@@ -388,20 +388,57 @@ static void flash_post(void) {
  * the draw's "flash") is not 0; nothing else reads it after the explosion is made. So before the explosion's first
  * update (both timers still 60) with the seeker hit's own counts (no other SpawnExplosion call has puffs 0, 1, 0), it
  * is set to 0: the explosion, its sparks, trails and light are the game's. */
-static int g_hk_flash_said = -9;
+static int g_hk_flash_said = -9, g_vp_flash_said = -9;
 static void hk22_flash(uint32_t m) {
     uint32_t pv = rd32(m + 0x68u);
-    if (!in_ram(pv) || rd16(pv) != 60 || rd16(pv + 2u) != 60 || rd32(pv + 0x1Cu) != 1 || rd32(pv + 0x20u) != 0 ||
-        rd32(pv + 0x24u) != 1 || rd32(pv + 0x28u) != 0 || rd32(pv + 0x2Cu) != 20 || rd32(pv + 0x30u) != 45 || rd32(pv + 0x34u) != 0)
+    if (!in_ram(pv) || rd16(pv) != 60 || rd16(pv + 2u) != 60 || rd32(pv + 0x1Cu) != 1) return;
+    if (S.hk22_flash && rd32(pv + 0x20u) == 0 && rd32(pv + 0x24u) == 1 && rd32(pv + 0x28u) == 0 && rd32(pv + 0x2Cu) == 20 &&
+        rd32(pv + 0x30u) == 45 && rd32(pv + 0x34u) == 0) {
+        wr32(pv + 0x1Cu, 0);
+        if (g_hk_flash_said != g_level) g_hk_flash_said = g_level, log_("HK22 flash held back (its missile's explosion)", 0);
+    }
+    /* 1.0.27 (the user): the Vaporizer's the same way. Each hit of the Pulse Rifle's last version (its row's level set)
+     * is ApplyAreaHitOrEmitParticles's SpawnExplosion(position, 1.0, shake 1, puffs 40, 20, 30, sparks 40, trails 50,
+     * orient 1, shockwave 1, extra 1, flags 0): the Hoverbomb's and a Yeedil scene's have the same counts at size 1.5. */
+    else if (S.vaporizer_flash && rd32(pv + 0x20u) == 40 && rd32(pv + 0x24u) == 20 && rd32(pv + 0x28u) == 30 &&
+             rd32(pv + 0x2Cu) == 40 && rd32(pv + 0x30u) == 50 && rd32(pv + 0x34u) == 1 && rd32(pv + 0x14u) == 0x3F800000u) {
+        wr32(pv + 0x1Cu, 0);
+        if (g_vp_flash_said != g_level) g_vp_flash_said = g_level, log_("Vaporizer flash held back (its hit's explosion)", 0);
+    }
+}
+/* 1.0.27 (the user): the Nanotech upgrade's flash. A rise of the most Nanotech (hero_update_collection_progress) spawns
+ * the lightning burst (effect_controller_spawn: class 0xCE7, hero_lightning_burst_update): sparks round Ratchet for
+ * 60 ticks (state 2, pvars s32 +4 the timer), then its push on enemies near him and 120 ticks of glow (state 3, 4).
+ * Each update registers gfx_update_screen_fade, which draws white over the whole screen: in state 2 at alpha
+ * 128 x (1 - timer / 60)^2, otherwise while the timer is 106 or more at 128 x ease(timer - 105 / 15) (PAL: 50; 88,
+ * 87, 12). After the burst's update its timer is put where those are 0 (60, or 105; PAL 50, 87) for the draw, and
+ * its own back before its next update: the sparks, the faces round him (DrawQuadFaces reads +0x14), the trail, the
+ * glow and the push are the game's. */
+static uint32_t g_nb_moby, g_nb_timer;
+static int g_nb_held, g_nb_said = -9;
+static void nano_flash(uint32_t m, int after) {
+    const int pal = (int)(D - DISCS) == 2;
+    uint32_t pv = rd32(m + 0x68u), t, want;
+    if (!after) {
+        if (g_nb_held && g_nb_moby == m && in_ram(pv)) wr32(pv + 4u, g_nb_timer);
+        g_nb_held = 0;
         return;
-    wr32(pv + 0x1Cu, 0);
-    if (g_hk_flash_said != g_level) g_hk_flash_said = g_level, log_("HK22 flash held back (its missile's explosion)", 0);
+    }
+    if (!S.nano_flash || !in_ram(pv) || rd8(m + 0x20) >= 0x80) return;
+    t = rd32(pv + 4u);
+    if (rd8(m + 0x20) == 2) want = pal ? 50u : 60u;
+    else if ((int32_t)t >= (pal ? 88 : 106)) want = pal ? 87u : 105u;
+    else return;
+    g_nb_moby = m, g_nb_timer = t, g_nb_held = 1;
+    wr32(pv + 4u, want);
+    if (g_nb_said != g_level) g_nb_said = g_level, log_("Nanotech upgrade flash held back", 0);
 }
 static int bronze_gate(void* user, int slot, int phase) {
     uint32_t m;
     (void)user;
-    if (phase != OPENRAC_MOBY_AFTER && S.hk22_flash && rd16(moby_base() + 0x100u * (uint32_t)slot + 0xAAu) == 0x13A0u)
-        hk22_flash(moby_base() + 0x100u * (uint32_t)slot); /* 1.0.25 */
+    m = moby_base() + 0x100u * (uint32_t)slot;
+    if (rd16(m + 0xAAu) == 0x13A0u && phase != OPENRAC_MOBY_AFTER && (S.hk22_flash || S.vaporizer_flash)) hk22_flash(m); /* 1.0.25 */
+    else if (rd16(m + 0xAAu) == 0xCE7u) nano_flash(m, phase == OPENRAC_MOBY_AFTER); /* 1.0.27 */
     if (phase == OPENRAC_MOBY_AFTER && g_glow_swapped) glow_set(0), g_glow_swapped = 0; /* 0.0.102 */
     else if (phase != OPENRAC_MOBY_AFTER && g_glow_w_level == g_level && gold_bolt_slot(slot)) glow_set(1), g_glow_swapped = 1;
     if (phase == OPENRAC_MOBY_AFTER) {

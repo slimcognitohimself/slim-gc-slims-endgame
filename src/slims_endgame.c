@@ -31,7 +31,7 @@
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
 
-#define SE_VERSION "1.0.26"
+#define SE_VERSION "1.0.27"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
@@ -187,7 +187,7 @@ static moby_material_fn g_material;
 static material_class_fn g_material_class; /* 1.34: the vendor's previews */
 static weapon_look_fn g_weapon_look;
 
-static struct { int rar, vehicle, refund, hud_edges, blitz_flash, zodiac_flash, hk22_flash; } S;
+static struct { int rar, vehicle, refund, hud_edges, blitz_flash, zodiac_flash, hk22_flash, vaporizer_flash, nano_flash; } S;
 static int g_ice_dirty = 1; /* look again at item 29's name (NG++'s Ice Gun) */
 static uint64_t g_fx_off, g_look_off; /* items whose Platinum effects / visuals the player turned off */
 
@@ -1849,8 +1849,11 @@ static void ryno_read(uint32_t victim, uint32_t hit); /* 0.0.92: the RYNO II's r
 static uint32_t get_hit(uint32_t moby, uint32_t mask, int32_t keep) {
     uint32_t hit;
     hit = g_get_hit_original(moby, mask, keep);
-    if (hit && moby == rd32(D->hero + 0x2290u) && in_ram(rd32(hit + 0x38)) && rd32(hit + 0x38) != moby)
-        g_enemy_hit = g_now, g_enemy_hit_by = rd32(hit + 0x38); /* a hit another moby sent: the difficulty's damage (take_damage) */
+    /* a hit another moby sent: the difficulty's damage (take_damage). 1.0.27: its sender is the impact's +0x20
+     * (QueueMobyImpact / moby_queue_hit: source); +0x38 is the moby it is for, which moby_get_hit only answers for
+     * when it is this one (Ratchet), so 0.0.6-1.0.26's test of +0x38 never passed and no enemy's damage was raised */
+    if (hit && moby == rd32(D->hero + 0x2290u) && in_ram(rd32(hit + 0x20)) && rd32(hit + 0x20) != moby)
+        g_enemy_hit = g_now, g_enemy_hit_by = rd32(hit + 0x20);
     if (hit && moby == rd32(D->hero + 0x2290u) && g_take_damage && walloping()) { /* Gold Walloper: hurt, not staggered */
         static uint32_t last;
         static int last_tick = -1;
@@ -2737,6 +2740,25 @@ static void ice_check(void) {
         }
 }
 
+/* The game's up for gravity at P (moby_get_facing_direction: func_002FE8D8, v2.00 func_002FF768, PAL func_002FF930,
+ * the releases' names in OpenRAC's release_names.json); UP left as it is if not to be had. */
+static void meteor_up(const float* p, float* up) {
+    static const char* const FD[3] = {"func_002FE8D8", "func_002FF768", "func_002FF930"};
+    typedef void (*fd_fn)(uint32_t, uint32_t);
+    fd_fn f = (fd_fn)g_api->function(FD[D - DISCS]);
+    openrac_gaddr saved = 0, at;
+    float o[3], l;
+    int k;
+    if (!f) return;
+    at = g_api->stack_push(32, &saved);
+    for (k = 0; k < 4; k++) wrf(at + 4u * (uint32_t)k, k < 3 ? p[k] : 1.0f), wrf(at + 16u + 4u * (uint32_t)k, 0.0f);
+    f(at, at + 16u);
+    for (k = 0; k < 3; k++) o[k] = rdf(at + 16u + 4u * (uint32_t)k);
+    g_api->stack_pop(saved);
+    l = sqrtf_(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
+    if (!(l > 0.5f && l < 2.0f)) return;
+    for (k = 0; k < 3; k++) up[k] = o[k] / l;
+}
 static void meteor_tick(void) {
     uint32_t m, end = moby_end(), pv, gun, hero_m = rd32(D->hero + 0x2290u);
     int i, k, f;
@@ -2775,10 +2797,15 @@ static void meteor_tick(void) {
                 int first = rd32(D->hero + 0x1500u) != 0;
                 float p[3];
                 p[0] = rdf(m + 0x10); p[1] = rdf(m + 0x14); p[2] = rdf(m + 0x18);
-                /* "level" = against the game's up for gravity (moby_get_facing_direction): on gravity
-                 * plating (hero +0x348) his own up (his moby's +0xE0), else the world's */
+                /* "level" = against the game's up for gravity at the shot, the way the shot's own gravity
+                 * goes (UpdateCollidingTrailProjectile: velocity less up x g, vec_add_object_direction_scaled).
+                 * 1.0.27 (the user: on the Jamming Array it fired two ways only): that up is the game's own
+                 * moby_get_facing_direction, by name: on gravity plating his moby's up, the Jamming Array's
+                 * toward its axis (g_facing_use_axis_point), a planetoid's from its point, else the world's.
+                 * 0.9.20-1.0.26 took plating or the world's, so on the Array his rows flattened the wrong way. */
                 float up[3] = {0.0f, 0.0f, 1.0f}, l;
-                if (rd16(D->hero + 0x348u)) {
+                meteor_up(p, up);
+                if (rd16(D->hero + 0x348u) && up[2] == 1.0f && !up[0] && !up[1]) { /* not to be had: plating as 0.9.20 did */
                     for (k = 0; k < 3; k++) up[k] = rdf(hero_m + 0xE0 + 4u * (uint32_t)k);
                     l = sqrtf_(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
                     if (l > 0.001f) for (k = 0; k < 3; k++) up[k] /= l;
@@ -3973,6 +4000,7 @@ static void read_settings(void* user) {
     S.rar = g_api->setting_bool(g_mod, "raritanium_x3");
     S.blitz_flash = g_api->setting_bool(g_mod, "blitz_flash_off"), S.zodiac_flash = g_api->setting_bool(g_mod, "zodiac_flash_off"); /* 1.0.17: flash_post (bronze.h) */
     S.hk22_flash = g_api->setting_bool(g_mod, "hk22_flash_off"); /* 1.0.25: hk22_flash (bronze.h) */
+    S.vaporizer_flash = g_api->setting_bool(g_mod, "vaporizer_flash_off"), S.nano_flash = g_api->setting_bool(g_mod, "nanotech_flash_off"); /* 1.0.27 */
     S.hud_edges = g_api->setting_bool(g_mod, "hud_edges"); /* 1.0.6: OpenRAC's HUD at Edges (the Raritanium counter follows) */
     S.vehicle = g_api->setting_bool(g_mod, "mining_vehicle");
     fx_settings();

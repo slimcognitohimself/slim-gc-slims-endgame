@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-slims-endgame",
   "name": "Slim's Endgame",
-  "version": "1.0.26",
+  "version": "1.0.27",
   "author": "Slim Cognito",
   "description": "Fully featured alternative to NG++ with a focus on greater challenge, progression and reward, built to feel seamless in the world of Going Commando.",
   "license": "MIT",
@@ -41,6 +41,46 @@
   "multiplayer": "solo",
   "load": {"after": ["rac2-dead-aim"]},
   "settings": [
+    {
+      "key": "blitz_flash_off",
+      "name": "No Blitz Cannon Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The Blitz Cannon no longer flashes the whole screen white when it fires.",
+      "section": "Light Sensitivity"
+    },
+    {
+      "key": "zodiac_flash_off",
+      "name": "No Zodiac Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The Zodiac no longer flashes the whole screen white when it fires.",
+      "section": "Light Sensitivity"
+    },
+    {
+      "key": "hk22_flash_off",
+      "name": "No HK22 Gun Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The HK22 Gun's missiles no longer flash the whole screen white when they explode (the Seeker Gun's too: the same missiles).",
+      "section": "Light Sensitivity"
+    },
+    {
+      "key": "vaporizer_flash_off",
+      "name": "No Vaporizer Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The Vaporizer's shots no longer flash the whole screen white when they hit.",
+      "section": "Light Sensitivity"
+    },
+    {
+      "key": "nanotech_flash_off",
+      "name": "No Nanotech Upgrade Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "Your maximum Nanotech going up no longer flashes the whole screen white (its sparks and glow stay).",
+      "section": "Light Sensitivity"
+    },
     {
       "key": "slim_refund",
       "name": "Platinum Bolt Slim Refund",
@@ -89,27 +129,6 @@
       "type": "bool",
       "default": true,
       "description": "Every version of the Zodiac hits enemies behind Ratchet, off-camera."
-    },
-    {
-      "key": "blitz_flash_off",
-      "name": "No Blitz Cannon Screen Flash",
-      "type": "bool",
-      "default": true,
-      "description": "The Blitz Cannon no longer flashes the whole screen white when it fires."
-    },
-    {
-      "key": "zodiac_flash_off",
-      "name": "No Zodiac Screen Flash",
-      "type": "bool",
-      "default": true,
-      "description": "The Zodiac no longer flashes the whole screen white when it fires."
-    },
-    {
-      "key": "hk22_flash_off",
-      "name": "No HK22 Gun Screen Flash",
-      "type": "bool",
-      "default": true,
-      "description": "The HK22 Gun's missiles no longer flash the whole screen white when they explode (the Seeker Gun's too: the same missiles)."
     },
     {
       "key": "bronze_bolts",
