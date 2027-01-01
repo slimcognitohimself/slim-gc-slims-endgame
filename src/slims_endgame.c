@@ -1509,9 +1509,12 @@ static int rc_armed(void); /* rcounter.h: slot 3 set in this level */
 static int ol_widget(uint32_t a);              /* outlines.h: 1.0.24, a widget's draw it stands for */
 static void ol_vendor_row(int index, int item); /* outlines.h: the vendor row's outline */
 static void ol_weapons_cell(int item, uint32_t tint); /* outlines.h: the Weapons screen cell's outline */
+static int nb_call(uint32_t a); /* bronze.h (1.1.1): the Nanotech upgrade's fade through the game's own draw list */
+static int g_nb_watch;
 static uint32_t version_color(int32_t kind) {
     uint32_t c, v = 0, e = 0;
     int row = -1, item = 0, w;
+    if (nb_call((uint32_t)kind)) return 0; /* 1.1.1: the Nanotech upgrade's fade (bronze.h) */
     if (g_dl_row < 0) { /* not a vendor list's row: maybe one of the mod's calls through the game's own pointers */
         if (rc_game()) return 0; /* the game's UI hook slot 3: the counter's icon and count drawn, the game going on */
         if ((uint32_t)kind >= 0x100000u && ol_widget((uint32_t)kind)) return 0; /* a widget's draw (outlines.h) */
@@ -5148,6 +5151,7 @@ static void pvs_run(void) {
 static openrac_rac2_Hero_Update g_speed_original;
 static void bronze_glow(void);
 static void gold_glow_pass(void);
+static void nb_tick(void);
 static void flash_pre(void), flash_post(void); /* bronze.h: the Blitz Cannon's and the Zodiac's screen flashes (1.0.20) */
 static void approach_speed(void) {
     flash_pre();
@@ -5157,6 +5161,7 @@ static void approach_speed(void) {
     if ((int32_t)rd32(R(D->game_mode)) == 0) disp_glow_run(); /* the Gold displays' aura, in the game's tick */
     bronze_glow(); /* 0.0.37: the Bronze coins' glow bronze (bronze.h) */
     gold_glow_pass(); /* 1.1.1: the Gold Bolts' glow gold (bronze.h) */
+    nb_tick(); /* 1.1.1: the Nanotech upgrade's flash (bronze.h) */
     crystals_tick(); /* 0.0.46: Desert Crystals and moonstones feeding their enemies (crystals.h) */
     zodiac_hero(); /* 0.0.66: the Zodiac's pulse, the mod's (zodiac.h) */
     zap_credit(); /* 1.0.2: the Clank Zapper's kill credit */

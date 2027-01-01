@@ -28,6 +28,7 @@
 ## Fixes
 
 - Gold Bolts' glow is gold; it still showed the Platinum Bolt's.
+- No Nanotech Upgrade Screen Flash works; the white flash still showed.
 - **Overhealth** (health 81 to 400):
   - It now appears and disappears with the rest of the Nanotech HUD (pausing, scenes, level loads, respawns).
   - Hits it takes now fail no-hit challenges: The Blitz!, Dodge Chainblade and Wrench Expert.

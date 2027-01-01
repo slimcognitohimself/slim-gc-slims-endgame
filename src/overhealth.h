@@ -108,8 +108,11 @@ static int g_oh_lvlup;
 static openrac_rac2_Hero_UpdateCollectionProgress g_recount_original;
 static void oh_recount(void) {
     int lift = g_oh_lvlup && oh_ratchet() && (int32_t)rd32(oh_max_at()) == 80;
+    int32_t was;
     if (lift) wr32(oh_max_at(), 79u);
+    was = (int32_t)rd32(oh_max_at());
     g_recount_original();
+    if ((int32_t)rd32(oh_max_at()) > was) g_nb_watch = 30; /* 1.1.1: a level up: its burst looked for (bronze.h nb_tick) */
     if (!lift) return;
     if ((int32_t)rd32(oh_max_at()) == 79) { wr32(oh_max_at(), 80u); return; }
     g_oh_lvlup = 0, g_oh_pool = g_oh_max;

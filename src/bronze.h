@@ -409,29 +409,67 @@ static void hk22_flash(uint32_t m) {
 /* 1.0.27 (the user): the Nanotech upgrade's flash. A rise of the most Nanotech (hero_update_collection_progress) spawns
  * the lightning burst (effect_controller_spawn: class 0xCE7, hero_lightning_burst_update): sparks round Ratchet for
  * 60 ticks (state 2, pvars s32 +4 the timer), then its push on enemies near him and 120 ticks of glow (state 3, 4).
- * Each update registers gfx_update_screen_fade, which draws white over the whole screen: in state 2 at alpha
- * 128 x (1 - timer / 60)^2, otherwise while the timer is 106 or more at 128 x ease(timer - 105 / 15) (PAL: 50; 88,
- * 87, 12). After the burst's update its timer is put where those are 0 (60, or 105; PAL 50, 87) for the draw, and
- * its own back before its next update: the sparks, the faces round him (DrawQuadFaces reads +0x14), the trail, the
- * glow and the push are the game's. */
-static uint32_t g_nb_moby, g_nb_timer;
-static int g_nb_held, g_nb_said = -9;
-static void nano_flash(uint32_t m, int after) {
+ * Each update registers gfx_update_screen_fade in the overlay draw list (g_overlay_draw_callback_count 0x1B160C, its
+ * functions 0x1BA040, their arguments 0x1BA140 on v1.01; v2.00 0x80 lower; PAL as v1.01), which RenderFrame runs
+ * after the mobys: white over the whole screen in state 2 at alpha 128 x (1 - timer / 60)^2, otherwise while the timer
+ * is 106 or more at 128 x ease(timer - 105 / 15) (PAL: 50; 88, 87, 12).
+ * 1.1.1 (the user, 1 Jan: it still flashed; 1.0.27 changed the timer from the moby gate, whose calls never showed in
+ * any log): the draw itself is wrapped, through the game's own list. From the hero's update, while the burst lives, a
+ * pair (Item_VersionColor, the burst | 1) goes first in the list; the game calls it first when it draws the list, and
+ * the mod (version_color) points the burst's own pair at Item_VersionColor too. When the game reaches that one, the
+ * mod puts the timer where the white is 0 (60, or 105; PAL 50, 87), calls the game's fade for the burst, and puts the
+ * timer back at once: the sparks, the faces round him, the trail, the glow and the push are all the game's. */
+static const uint32_t NB_LIST[3][3] = {{0x1B160Cu, 0x1BA040u, 0x1BA140u}, {0x1B158Cu, 0x1B9FC0u, 0x1BA0C0u},
+                                       {0x1B160Cu, 0x1BA040u, 0x1BA140u}};
+static uint32_t g_nb_moby, g_nb_fade, g_nb_ins; /* the burst, the game's fade, the pair's argument last put in */
+static int g_nb_said = -9;
+typedef void (*nb_fade_fn)(uint32_t);
+static int nb_call(uint32_t a) {
     const int pal = (int)(D - DISCS) == 2;
-    uint32_t pv = rd32(m + 0x68u), t, want;
-    if (!after) {
-        if (g_nb_held && g_nb_moby == m && in_ram(pv)) wr32(pv + 4u, g_nb_timer);
-        g_nb_held = 0;
-        return;
+    uint32_t count = R(NB_LIST[D - DISCS][0]), fns = R(NB_LIST[D - DISCS][1]), args = R(NB_LIST[D - DISCS][2]);
+    uint32_t tramp = ol_tramp(), pv, t, want, i, n;
+    if (!a || (a != g_nb_ins && a != g_nb_moby)) return 0;
+    if (a == g_nb_ins) { /* ours, first in the list: the burst's own pair sent through the mod */
+        if (!g_nb_moby || a != (g_nb_moby | 1u) || !tramp || !in_ram(count)) return 1;
+        n = rd32(count);
+        for (i = 0; i < n && i < 64u; i++)
+            if (rd32(args + 4u * i) == g_nb_moby && rd32(fns + 4u * i) != tramp) g_nb_fade = rd32(fns + 4u * i), wr32(fns + 4u * i, tramp);
+        return 1;
     }
-    if (!S.nano_flash || !in_ram(pv) || rd8(m + 0x20) >= 0x80) return;
-    t = rd32(pv + 4u);
-    if (rd8(m + 0x20) == 2) want = pal ? 50u : 60u;
+    pv = rd32(g_nb_moby + 0x68u);
+    if (!g_nb_fade || !in_ram(pv) || rd16(g_nb_moby + 0xAAu) != 0xCE7u) return 1;
+    t = rd32(pv + 4u), want = t;
+    if (rd8(g_nb_moby + 0x20) == 2) want = pal ? 50u : 60u;
     else if ((int32_t)t >= (pal ? 88 : 106)) want = pal ? 87u : 105u;
-    else return;
-    g_nb_moby = m, g_nb_timer = t, g_nb_held = 1;
-    wr32(pv + 4u, want);
-    if (g_nb_said != g_level) g_nb_said = g_level, log_("Nanotech upgrade flash held back", 0);
+    if (want != t) {
+        wr32(pv + 4u, want);
+        if (g_nb_said != g_level) g_nb_said = g_level, log_("Nanotech upgrade flash held back", 0);
+    }
+    ((nb_fade_fn)g_api->function_at(g_nb_fade))(g_nb_moby);
+    wr32(pv + 4u, t);
+    return 1;
+}
+/* From the hero's update: the burst found after a rise of the most Nanotech (g_nb_watch, overhealth.h's oh_recount), and
+ * the mod's pair put first in this tick's list. */
+static void nb_tick(void) {
+    uint32_t count, fns, args, tramp = ol_tramp(), m, end, n, i;
+    if (!S.nano_flash || !tramp || !g_version_color_original) { g_nb_moby = 0; return; }
+    if (g_nb_moby && (rd16(g_nb_moby + 0xAAu) != 0xCE7u || rd8(g_nb_moby + 0x20) >= 0x80)) g_nb_moby = 0, g_nb_fade = 0;
+    if (!g_nb_moby && g_nb_watch > 0) {
+        g_nb_watch--, end = moby_end();
+        for (m = moby_base(); in_ram(m) && m + 0x100u <= end; m += 0x100u)
+            if (rd16(m + 0xAAu) == 0xCE7u && rd8(m + 0x20) < 0x80) {
+                g_nb_moby = m, g_nb_watch = 0;
+                if (g_nb_said != g_level) log_("Nanotech upgrade: its burst found (the flash held back from the game's draw list)", 0);
+                break;
+            }
+    }
+    if (!g_nb_moby) return;
+    count = R(NB_LIST[D - DISCS][0]), fns = R(NB_LIST[D - DISCS][1]), args = R(NB_LIST[D - DISCS][2]);
+    if (!in_ram(count) || (n = rd32(count)) >= 64u) return;
+    for (i = 0; i < n; i++) if (rd32(args + 4u * i) == (g_nb_moby | 1u)) return; /* there already */
+    for (i = n; i > 0; i--) wr32(fns + 4u * i, rd32(fns + 4u * (i - 1u))), wr32(args + 4u * i, rd32(args + 4u * (i - 1u)));
+    wr32(fns, tramp), wr32(args, g_nb_ins = g_nb_moby | 1u), wr32(count, n + 1u);
 }
 /* 1.1.1 (the user, 1 Jan: Gold Bolts still wore the Platinum Bolt's aura): the bolt's update spawns its glow into the particle
  * pool, each particle in its colour as made: four fading rings between it and the camera each tick
@@ -491,7 +529,6 @@ static int bronze_gate(void* user, int slot, int phase) {
     (void)user;
     m = moby_base() + 0x100u * (uint32_t)slot;
     if (rd16(m + 0xAAu) == 0x13A0u && phase != OPENRAC_MOBY_AFTER && (S.hk22_flash || S.vaporizer_flash)) hk22_flash(m); /* 1.0.25 */
-    else if (rd16(m + 0xAAu) == 0xCE7u) nano_flash(m, phase == OPENRAC_MOBY_AFTER); /* 1.0.27 */
     if (phase == OPENRAC_MOBY_AFTER && gold_bolt_slot(slot)) gold_near_moby(m), g_gr_gate++; /* 1.1.1 */
     if (phase == OPENRAC_MOBY_AFTER && g_glow_swapped) glow_set(0), g_glow_swapped = 0; /* 0.0.102 */
     else if (phase != OPENRAC_MOBY_AFTER && g_glow_w_level == g_level && gold_bolt_slot(slot)) glow_set(1), g_glow_swapped = 1;
