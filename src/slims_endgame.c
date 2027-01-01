@@ -4742,6 +4742,7 @@ static void disp_glow_make(int k) {
 /* 0.0.49 (the user, 14 Dec): Notak's Gold Bolt, hidden while its water isn't frozen, keeps a faint glow:
  * a ghost bolt as the displays' (driven, almost no size), its rings drawn with the level's two glow
  * words at 15% of their alpha for that call only. g_notak_ghost: -1 none yet, -2 refused this load. */
+static void gold_near(const float p[3]); /* bronze.h (1.1.1): the rings made gold where they are */
 static int g_notak_ghost = -1, g_notak_ghost_level = -2;
 #define NOTAK_GLOW_PERCENT 15u
 static void notak_ghost_run(uint32_t fn_addr) {
@@ -4794,6 +4795,7 @@ static void notak_ghost_run(uint32_t fn_addr) {
     wr32(g_glow_w[1], (w1 & 0xFFFFFFu) | ((w1 >> 24) * NOTAK_GLOW_PERCENT / 100u) << 24);
     f(m);
     glow_set(0);
+    gold_near(g_gb[want].at);
 }
 /* From the game tick: each display's rings. */
 static void disp_glow_run(void) {
@@ -4814,6 +4816,7 @@ static void disp_glow_run(void) {
         wr8(m + 0x20, 1); /* the bolt's own state: the rings at its sphere */
         for (j = 0; j < 3; j++) wrf(m + 4u * (uint32_t)j, g_disp[k].at[j] * 1024.0f);
         f(m);
+        gold_near(g_disp[k].at);
     }
     glow_set(0);
 }
@@ -5144,6 +5147,7 @@ static void pvs_run(void) {
  * The same place in the tick: after the mobys' updates, before the picture. */
 static openrac_rac2_Hero_Update g_speed_original;
 static void bronze_glow(void);
+static void gold_glow_pass(void);
 static void flash_pre(void), flash_post(void); /* bronze.h: the Blitz Cannon's and the Zodiac's screen flashes (1.0.20) */
 static void approach_speed(void) {
     flash_pre();
@@ -5152,6 +5156,7 @@ static void approach_speed(void) {
     if (g_pvs_slot >= 0 && (int32_t)rd32(R(D->game_mode)) == 0) pvs_run();
     if ((int32_t)rd32(R(D->game_mode)) == 0) disp_glow_run(); /* the Gold displays' aura, in the game's tick */
     bronze_glow(); /* 0.0.37: the Bronze coins' glow bronze (bronze.h) */
+    gold_glow_pass(); /* 1.1.1: the Gold Bolts' glow gold (bronze.h) */
     crystals_tick(); /* 0.0.46: Desert Crystals and moonstones feeding their enemies (crystals.h) */
     zodiac_hero(); /* 0.0.66: the Zodiac's pulse, the mod's (zodiac.h) */
     zap_credit(); /* 1.0.2: the Clank Zapper's kill credit */

@@ -433,12 +433,66 @@ static void nano_flash(uint32_t m, int after) {
     wr32(pv + 4u, want);
     if (g_nb_said != g_level) g_nb_said = g_level, log_("Nanotech upgrade flash held back", 0);
 }
+/* 1.1.1 (the user, 1 Jan: Gold Bolts still wore the Platinum Bolt's aura): the bolt's update spawns its glow into the particle
+ * pool, each particle in its colour as made: four fading rings between it and the camera each tick
+ * (part_draw_bolt_glow_rings) and now and then sparkles at its middle. 0.0.102's word swap around the update never showed in
+ * the game, so now the particles themselves are made gold right after a Gold Bolt's update, before the picture: each live one
+ * within 1.2 units of its middle whose colour isn't gold yet takes gold (gold_of: its brightness and alpha kept). The same
+ * after the displays' and the Notak ghost's rings, and a pass in the hero's update for any made outside the update. Logged
+ * once a level visit: how many, and the colours they had. */
+static int g_gr_n, g_gr_gate, g_gr_said = -2, g_gr_ticks, g_gr_was_n;
+static uint32_t g_gr_was[4];
+static void gold_near(const float p[3]) {
+    uint32_t pool, at = R(PART_POOL[D - DISCS]);
+    int highest, i, j;
+    if (!in_ram(at) || !in_ram(pool = rd32(at))) return;
+    highest = (int32_t)rd32(at + 8);
+    for (i = 0; i <= highest && i < 2048; i++) {
+        uint32_t r = pool + 0x40u * (uint32_t)i, c, g;
+        float dx, dy, dz, d;
+        if (rd8(r + 1) & 0x80) continue; /* a free record */
+        dx = rdf(r + 0x10) - p[0], dy = rdf(r + 0x14) - p[1], dz = rdf(r + 0x18) - p[2], d = dx * dx + dy * dy + dz * dz;
+        if (!(d <= 1.44f)) continue;
+        c = rd32(r + 4), g = gold_of(c);
+        if (c == g) continue; /* gold already */
+        for (j = 0; j < g_gr_was_n && g_gr_was[j] != c; j++) {}
+        if (j == g_gr_was_n && g_gr_was_n < 4) g_gr_was[g_gr_was_n++] = c;
+        wr32(r + 4, g), g_gr_n++;
+    }
+}
+static void gold_near_moby(uint32_t m) {
+    float p[3];
+    p[0] = rdf(m + 0x10), p[1] = rdf(m + 0x14), p[2] = rdf(m + 0x18);
+    gold_near(p);
+}
+/* From the hero's update: the Gold Bolts on this level, and the log. */
+static void gold_glow_pass(void) {
+    int i, live = 0;
+    for (i = 0; i < GOLD_COUNT; i++) {
+        uint32_t m;
+        if (g_gb[i].level != g_level || g_gold_slot[i] < 0) continue;
+        m = moby_base() + 0x100u * (uint32_t)g_gold_slot[i];
+        if (rd16(m + 0xAA) != BOLT_CLASS || rd8(m + 0x20) >= 0x80) continue;
+        gold_near_moby(m), live = 1;
+    }
+    if (!live || g_gr_said == g_level || ++g_gr_ticks < 180) return;
+    {
+        char b[200];
+        int n = sappend(b, 0, sizeof b, "Gold Bolt glow: ");
+        put_int(b, &n, g_gr_n), n = sappend(b, n, sizeof b, " particles made gold in 3 s (its update seen ");
+        put_int(b, &n, g_gr_gate), n = sappend(b, n, sizeof b, " times); colours they had:");
+        for (i = 0; i < g_gr_was_n; i++) n = sappend(b, n, sizeof b, " "), put_hex(b, &n, g_gr_was[i]);
+        b[n] = 0, log_(b, 0);
+    }
+    g_gr_said = g_level, g_gr_ticks = 0, g_gr_n = 0, g_gr_gate = 0, g_gr_was_n = 0;
+}
 static int bronze_gate(void* user, int slot, int phase) {
     uint32_t m;
     (void)user;
     m = moby_base() + 0x100u * (uint32_t)slot;
     if (rd16(m + 0xAAu) == 0x13A0u && phase != OPENRAC_MOBY_AFTER && (S.hk22_flash || S.vaporizer_flash)) hk22_flash(m); /* 1.0.25 */
     else if (rd16(m + 0xAAu) == 0xCE7u) nano_flash(m, phase == OPENRAC_MOBY_AFTER); /* 1.0.27 */
+    if (phase == OPENRAC_MOBY_AFTER && gold_bolt_slot(slot)) gold_near_moby(m), g_gr_gate++; /* 1.1.1 */
     if (phase == OPENRAC_MOBY_AFTER && g_glow_swapped) glow_set(0), g_glow_swapped = 0; /* 0.0.102 */
     else if (phase != OPENRAC_MOBY_AFTER && g_glow_w_level == g_level && gold_bolt_slot(slot)) glow_set(1), g_glow_swapped = 1;
     if (phase == OPENRAC_MOBY_AFTER) {
