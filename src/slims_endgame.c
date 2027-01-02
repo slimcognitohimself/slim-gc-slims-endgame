@@ -147,7 +147,7 @@ static const uint8_t GOLD_ITEMS[5] = {14, 18, 17, 12, 53};
 
 /* Each weapon's mobys (class, item): guns, shots, blasts, bots, turrets, the shield. */
 static const uint16_t CLASSES[][2] = {
-    {1490, 30}, {3077, 30},                                                     /* Lancer */
+    {1490, 30}, {3077, 30}, {4927, 30},                                         /* Lancer (4927: 1.1.1, the Heavy Lancer of Siberius' and Snivelak's scene 1) */
     {3300, 42}, {3299, 42}, {2650, 42}, {3079, 42}, {3070, 42}, {3301, 42},     /* Gravity Bomb */
     {2169, 22}, {2806, 22},                                                     /* Chopper */
     {1486, 24}, {3310, 24}, {1497, 24}, {3329, 24},                                         /* Seeker Gun */

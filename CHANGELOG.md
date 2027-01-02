@@ -14,6 +14,7 @@
 - **No Blitz Cannon Screen Flash** and **No Zodiac Screen Flash** settings (on by default): the white flash over the whole screen when they fire is removed.
 - **No HK22 Gun Screen Flash** setting (on by default): the white flash over the whole screen when its missiles explode is removed.
 - **Light Sensitivity** section at the top of the settings: the Blitz Cannon, Zodiac and HK22 Gun flash options, plus **No Vaporizer Screen Flash**, **No Mini-Nuke Screen Flash** and **No Nanotech Upgrade Screen Flash** (all on by default).
+- **Cutscenes:** the Heavy Lancer Ratchet fires in the Siberius and Snivelak cutscenes wears the Lancer's Platinum or Carbonox look when the player owns it.
 - Tier borders are thinner (1.5 pixels, was 2).
 - The tiered Clank Shocker's icon uses the Clank Zapper's white.
 - **Walloper:** its punch now does the damage of its version (V1 3, Mega 30, the tiers their own); the game always did 3.
