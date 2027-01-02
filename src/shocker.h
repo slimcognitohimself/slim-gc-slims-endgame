@@ -56,7 +56,7 @@ static int g_ct_slot = -1, g_ct_left, g_ct_wait, g_ct_was_on, g_ct_ammo_at = -1,
 static uint32_t g_ct_life;
 static float g_ct_scale;
 static float g_ct_range;
-static int ct_on(void) { return g_tier[CT_ITEM] >= 1 && tiered(CT_ITEM); }
+static int ct_on(void) { return SE_UP(SED_SHOCKER_TURRET) && g_tier[CT_ITEM] >= 1 && tiered(CT_ITEM); }
 static void ct_range(void) { /* the Kilonoid's: kilonoid_fire_shot's three gp floats in a row (range, yaw, pitch) */
     uint32_t gp = D == &DISCS[2] ? 0x1AF070u : 0x1AEFF0u, f = CT_KILO[D - DISCS][g_level], w;
     int16_t off[48];

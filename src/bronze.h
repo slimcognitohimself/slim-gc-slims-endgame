@@ -213,7 +213,11 @@ static void coin_collect(uint32_t m) {
         g_collect_original(m);
         { /* the game paid the coin's own value; Casual: base x (multiplier + 3 / + 5), Hardcore: base x multiplier */
             int cob = g_bkind[k] == 2, base = cob ? COBALT_VALUE : BRONZE_VALUE;
-            g_api->bolts(base * (g_mode == 2 ? mult : mult + (cob ? 5 : 3)) - value);
+            { /* 1.1.1: the pay in all through other mods' filters (api.h) */
+                int32_t all = base * (g_mode == 2 ? mult : mult + (cob ? 5 : 3));
+                if (se_filtered(SE_FILTER_BOLT_PAY)) all = se_i32(se_filter(SE_FILTER_BOLT_PAY, cob ? 2u : 1u, value, (double)all));
+                if (all != value) g_api->bolts(all - value); /* less than the coin's own takes the rest back */
+            }
         }
         if (chime() >= 0 && in_ram(def) && rd8(cls + 13) > 0) {
             g_pitch_def = def, g_pitch_loop = rd8(def + 0x18), wr8(def + 0x18, 1);

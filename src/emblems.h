@@ -66,6 +66,6 @@ static void em_tick(void) { /* each frame: which weapons are outlined, in what t
     int w;
     for (w = 0; w < TIER_WEAPONS; w++) {
         int item = TW[w].item, tier = tiered(item) ? g_tier[item] : 0;
-        g_em_tint[w] = tier >= 1 && tier <= 4 ? em_tint(item) | 0x01000000u : 0; /* the top byte marks it (a black tint is 0) */
+        g_em_tint[w] = tier >= 1 && tier <= 4 && SE_UP(SED_TIER_OUTLINES) ? em_tint(item) | 0x01000000u : 0; /* the top byte marks it (a black tint is 0) */
     }
 }

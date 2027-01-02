@@ -86,7 +86,7 @@ static int oh_hp(void) { return (int32_t)rd32(D->hero + 0x24CCu); }
 static int space_level(void);
 static int giant_clank(void);
 /* 0.0.86 (the user, 23 Dec: pips drawn in ship combat): never in space combat or the Giant Clank sections */
-static int oh_on(void) { return g_level >= 0 && !space_level() && !giant_clank() && rd8(D->hero + 0x22B4u) == 0 && (int32_t)rd32(oh_max_at()) == 80; }
+static int oh_on(void) { return SE_UP(SED_HEALTH_PAST_80) && g_level >= 0 && !space_level() && !giant_clank() && rd8(D->hero + 0x22B4u) == 0 && (int32_t)rd32(oh_max_at()) == 80; }
 /* without Hero_NanotechSteps (an OpenRAC before it): the levels past 80 from the table's total, as 0.0.79-0.0.102 */
 static int oh_levels(void) {
     int64_t spent, next;

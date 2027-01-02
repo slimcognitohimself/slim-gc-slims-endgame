@@ -166,7 +166,7 @@ static void hud_tick(void) {
     float a = 0;
     int playing = (int32_t)rd32(R(D->game_mode)) == 0 && in_ram(hero_moby());
     if (g_relic_level != g_level) g_relic_level = g_level, g_relic_t = 0, g_relic_from = -1;
-    if (playing && g_relic_from < 0 && gold_left_here() && ++g_relic_t == 50) g_relic_from = g_now;
+    if (playing && g_relic_from < 0 && SE_UP(SED_GOLD_BOLT_LINES) && gold_left_here() && ++g_relic_t == 50) g_relic_from = g_now;
     g_relic_on = 0;
     if (g_relic_from >= 0 && g_now - g_relic_from < 350 && playing && g_guest_text && !g_gold_prompt) {
         typedef int (*notice_fn)(int, int, int);
@@ -186,7 +186,7 @@ static void hud_tick(void) {
         shown = 0, shown_a = -1;
         return;
     }
-    if (g_level == GOLD_LEVEL && (int32_t)rd32(R(D->game_mode)) != 5 && gold_room()) { /* not over a vendor's screen (0.0.32) */
+    if (g_level == GOLD_LEVEL && (int32_t)rd32(R(D->game_mode)) != 5 && SE_UP(SED_GOLD_BOLT_LINES) && gold_room()) { /* not over a vendor's screen (0.0.32) */
         int n = (int)((g_platinum >> GOLD_BIT) & 0x1F), c = 0, m = 0;
         while (n) c += n & 1, n >>= 1;
         put_int(line, &m, c), m = sappend(line, m, sizeof line, "/5 Gold Bolts");

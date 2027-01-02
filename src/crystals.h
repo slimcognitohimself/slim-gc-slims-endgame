@@ -52,7 +52,7 @@ static int crystals_feeding(uint32_t m) {
 }
 static int g_cr_took_said = -2, g_cr_dealt_said = -2;
 static float crystal_taken(uint32_t m) { /* the share of a hit it still takes: 0.8 a crystal */
-    int n = crystals_feeding(m), c = n;
+    int n = SE_UP(SED_CRYSTALS) ? crystals_feeding(m) : 0, c = n; /* 1.1.1: none while stood down (api.h) */
     float f = 1.0f;
     while (n-- > 0) f *= 0.8f; /* 0.0.47: 20% a crystal (was 10%) */
     if (c && g_cr_took_said != g_level) { /* once a level: the buff seen at work */
@@ -64,7 +64,7 @@ static float crystal_taken(uint32_t m) { /* the share of a hit it still takes: 0
     return f;
 }
 static float crystal_dealt(uint32_t m) {
-    int n = crystals_feeding(m);
+    int n = SE_UP(SED_CRYSTALS) ? crystals_feeding(m) : 0;
     if (n && g_cr_dealt_said != g_level) {
         char b[96];
         int k = sappend(b, 0, sizeof b, "crystal-fed enemy hit Ratchet: deals +");
@@ -178,6 +178,7 @@ static void crystals_tick(void) {
     int ncr = 0, k, drawn = 0, cls_enemy, tabora;
     float range2, hx, hy, hz;
     uint32_t (*alloc)(int32_t);
+    if (!SE_UP(SED_CRYSTALS)) return; /* 1.1.1: stood down by another mod (api.h) */
     cr_cand hum[CR_HUMS];
     int nhum = 0;
     g_cr_enemies = 0;

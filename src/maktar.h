@@ -345,7 +345,7 @@ static void maktar_tick(void) {
         else mk_restore();
         return;
     }
-    if (!g_mk_page && g_mk_try > -1000 && g_now - g_mk_try >= 1) {
+    if (!g_mk_page && g_mk_try > -1000 && g_now - g_mk_try >= 1 && SE_UP(SED_MAKTAR)) {
         if (g_now - g_mk_try <= 4 && (int16_t)rd16(st + 0x118u) == g_mk_try_cur && rd16(st + 0x11Au) == 0) {
             int k = mk_next(-1, 1);
             if (k >= 0 && mk_show(k)) {

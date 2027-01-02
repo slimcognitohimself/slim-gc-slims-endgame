@@ -30,6 +30,7 @@
 #endif
 #include "openrac/openrac_mod.h"
 #include "openrac/games/rac2.h"
+#include "../include/slims_endgame_api.h" /* 1.1.1: the service other mods use (api.h) */
 
 #define SE_VERSION "1.1.1"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
@@ -188,6 +189,18 @@ static material_class_fn g_material_class; /* 1.34: the vendor's previews */
 static weapon_look_fn g_weapon_look;
 
 static struct { int rar, vehicle, refund, hud_edges, blitz_flash, zodiac_flash, hk22_flash, vaporizer_flash, nano_flash; } S;
+/* 1.1.1 (the user, 2 Jan): other mods' asks, filters and listeners (the service "rac2-slims-endgame/api": api.h and
+ * include/slims_endgame_api.h). The features with no setting that another mod can stand down, by bit: */
+enum { SED_ENEMY_HEALTH, SED_ENEMY_DAMAGE, SED_BOSS_HEALTH, SED_PROMPT, SED_XP_HARDCORE, SED_XP_CATCHUP, SED_XP_RUN_KILLS,
+       SED_HEALTH_PAST_80, SED_CRYSTALS, SED_TIER_OUTLINES, SED_RARITANIUM_COUNTER, SED_GOLD_BOLT_LINES, SED_RUN_STATS,
+       SED_SHOCKER_TURRET, SED_WRENCH_CATCHUP, SED_MAKTAR, SED_COUNT };
+static uint32_t g_se_down; /* a bit a feature another mod has stood down */
+#define SE_UP(f) (!(g_se_down >> (f) & 1u))
+static int se_setting(const char* key);                           /* a setting, as stood down or not */
+static int se_filtered(int what);                                 /* filters on that number */
+static double se_filter(int what, uint32_t a, int32_t b, double v); /* its value through them */
+static void se_event(int what, int32_t a, int32_t b);             /* told to the listeners */
+static int32_t se_i32(double v);                                  /* a filter's answer as a whole number, held in range */
 static int g_ice_dirty = 1; /* look again at item 29's name (NG++'s Ice Gun) */
 static uint64_t g_fx_off, g_look_off; /* items whose Platinum effects / visuals the player turned off */
 
@@ -978,7 +991,7 @@ static int32_t hc_price(int32_t game) { /* a weapon vendor's weapon or Mega in H
         }
     return game;
 }
-static int32_t vendor_price(void) {
+static int32_t vendor_price_se(void) {
     int item, t = tier_entry(), hc = g_mode == 2;
     if (t) { /* Hardcore: Hyper and on +25%, Carbonox +2,500,000 */
         int32_t c = tier_cost(vendor_item(), t);
@@ -994,6 +1007,11 @@ static int32_t vendor_price(void) {
     if (vendor_kind() != 0 || !for_platinum(item)) return g_price_original();
     if (pb_available() < pb_cost(item)) return 999999999; /* out of reach: the game refuses */
     return hc ? bolt_price(item) / 4 * 5 : bolt_price(item);
+}
+/* 1.1.1: the price through other mods' filters (api.h) */
+static int32_t vendor_price(void) {
+    int32_t p = vendor_price_se();
+    return se_filtered(SE_FILTER_PRICE) ? se_i32(se_filter(SE_FILTER_PRICE, (uint32_t)vendor_item(), g_price_original(), (double)p)) : p;
 }
 
 static int32_t g_ammo_before[ITEM_COUNT];
@@ -1011,6 +1029,7 @@ static int32_t item_upgrade(int32_t id) {
         wr32(D->ammo + 4u * (uint32_t)id, (uint32_t)g_tier_ammo[id]);
         g_tier[id] = (uint8_t)t;
         wr32(R(D->exp) + 4u * (uint32_t)id, 0);
+        se_event(SE_EVENT_TIER, id, t);
         if (t == 5 && ++g_cbx_n >= CARBONOX_RUN && !for_power_core()) g_cbx_close = 180; /* the run's last: the vendor closed (0.0.73: unless the Power Core is still sold) */
         return 1;
     }
@@ -1021,6 +1040,7 @@ static int32_t item_upgrade(int32_t id) {
     wr32(D->ammo + 4u * (uint32_t)id, (uint32_t)g_ammo_before[id]);
     *(volatile uint8_t*)(g_api->memory + D->pb_spent) = (uint8_t)(rd8(D->pb_spent) + pb_cost(id));
     g_platinum |= bit(id); /* kept in the book when the game next saves (its clock moves) */
+    se_event(SE_EVENT_PLATINUM, id, 0);
     return 1;
 }
 
@@ -3932,14 +3952,14 @@ static int weapon_setting(int i, const char* what) {
     for (c = WEAPON_KEYS[i]; *c;) key[n++] = *c++;
     for (c = what; *c;) key[n++] = *c++;
     key[n] = 0;
-    return g_api->setting_bool(g_mod, key);
+    return se_setting(key);
 }
 static void fx_settings(void) {
     static const char* const GOLD_KEYS[5] = {"visibomb_gold_off", "teslaclaw_gold_off", "decoy_gold_off", "bombglove_gold_off", "walloper_gold_off"};
     int i;
     g_fx_off = g_look_off = 0;
     for (i = 0; i < 5; i++)
-        if (g_api->setting_bool(g_mod, GOLD_KEYS[i])) g_fx_off |= bit(GOLD_ITEMS[i]);
+        if (se_setting(GOLD_KEYS[i])) g_fx_off |= bit(GOLD_ITEMS[i]);
     for (i = 0; i < 16; i++) {
         if (weapon_setting(i, "_effects_off")) g_fx_off |= bit(ITEMS[i]);
         if (weapon_setting(i, "_visuals_off")) g_look_off |= bit(ITEMS[i]);
@@ -3955,19 +3975,19 @@ static void fx_settings(void) {
         for (c = OBS_KEYS[i]; *c; c++) key[n++] = *c;
         for (c = "_obsidian_off"; *c; c++) key[n++] = *c;
         key[n] = 0;
-        if (g_api->setting_bool(g_mod, key)) g_obs_off |= bit(TW[i].item);
+        if (se_setting(key)) g_obs_off |= bit(TW[i].item);
     }
-    g_xp_grelbin = g_api->setting_bool(g_mod, "xp_grelbin_protopets");
-    g_xp_slow = g_api->setting_bool(g_mod, "xp_slow_weapons");
-    g_xp_arena = g_api->setting_bool(g_mod, "xp_arena_bosses");
-    g_xp_mech = g_api->setting_bool(g_mod, "xp_snivelak_mech");
-    g_xp_barlow = g_api->setting_bool(g_mod, "xp_barlow");
-    g_xp_half = g_api->setting_bool(g_mod, "xp_half_gadgets");
-    g_zod_real = g_api->setting_bool(g_mod, "zodiac_real_damage");
-    g_ryno_on = g_api->setting_bool(g_mod, "ryno_ricochet");
-    zodiac_culling(g_api->setting_bool(g_mod, "zodiac_all_around"));
-    g_bronze_on = g_api->setting_bool(g_mod, "bronze_bolts");
-    g_cobalt_on = g_api->setting_bool(g_mod, "cobalt_bolts");
+    g_xp_grelbin = se_setting("xp_grelbin_protopets");
+    g_xp_slow = se_setting("xp_slow_weapons");
+    g_xp_arena = se_setting("xp_arena_bosses");
+    g_xp_mech = se_setting("xp_snivelak_mech");
+    g_xp_barlow = se_setting("xp_barlow");
+    g_xp_half = se_setting("xp_half_gadgets");
+    g_zod_real = se_setting("zodiac_real_damage");
+    g_ryno_on = se_setting("ryno_ricochet");
+    zodiac_culling(se_setting("zodiac_all_around"));
+    g_bronze_on = se_setting("bronze_bolts");
+    g_cobalt_on = se_setting("cobalt_bolts");
 }
 
 static void fx_start(const openrac_api* api, openrac_mod* mod) {
@@ -3999,13 +4019,13 @@ static void fx_start(const openrac_api* api, openrac_mod* mod) {
 
 static void read_settings(void* user) {
     (void)user;
-    S.refund = g_api->setting_bool(g_mod, "slim_refund");
-    S.rar = g_api->setting_bool(g_mod, "raritanium_x3");
-    S.blitz_flash = g_api->setting_bool(g_mod, "blitz_flash_off"), S.zodiac_flash = g_api->setting_bool(g_mod, "zodiac_flash_off"); /* 1.0.17: flash_post (bronze.h) */
-    S.hk22_flash = g_api->setting_bool(g_mod, "hk22_flash_off"); /* 1.0.25: hk22_flash (bronze.h) */
-    S.vaporizer_flash = g_api->setting_bool(g_mod, "vaporizer_flash_off"), S.nano_flash = g_api->setting_bool(g_mod, "nanotech_flash_off"); /* 1.0.27 */
-    S.hud_edges = g_api->setting_bool(g_mod, "hud_edges"); /* 1.0.6: OpenRAC's HUD at Edges (the Raritanium counter follows) */
-    S.vehicle = g_api->setting_bool(g_mod, "mining_vehicle");
+    S.refund = se_setting("slim_refund");
+    S.rar = se_setting("raritanium_x3");
+    S.blitz_flash = se_setting("blitz_flash_off"), S.zodiac_flash = se_setting("zodiac_flash_off"); /* 1.0.17: flash_post (bronze.h) */
+    S.hk22_flash = se_setting("hk22_flash_off"); /* 1.0.25: hk22_flash (bronze.h) */
+    S.vaporizer_flash = se_setting("vaporizer_flash_off"), S.nano_flash = se_setting("nanotech_flash_off"); /* 1.0.27 */
+    S.hud_edges = se_setting("hud_edges"); /* 1.0.6: OpenRAC's HUD at Edges (the Raritanium counter follows) */
+    S.vehicle = se_setting("mining_vehicle");
     fx_settings();
 }
 
@@ -4081,7 +4101,10 @@ static const uint32_t TEXT_COLOURS[3] = {0x1A89B0u, 0x1A89B0u, 0x1A8A60u};
 #define DISPLAY_REACH 1.8f
 static char g_gold_prompt_buf[128];
 static const int32_t GOLD_PRICE_HARD[GOLD_COUNT] = {300000, 375000, 250000, 175000, 100000}; /* the user's (13 Dec): Visibomb, Bomb Glove, Walloper set; the others +25% */
-static int32_t gold_price(int i) { return g_mode == 2 ? GOLD_PRICE_HARD[i] : GOLD_PRICE[i]; }
+static int32_t gold_price(int i) { /* 1.1.1: through other mods' price filters (b 0: the game sells no Gold weapon) */
+    int32_t p = g_mode == 2 ? GOLD_PRICE_HARD[i] : GOLD_PRICE[i];
+    return se_filtered(SE_FILTER_PRICE) ? se_i32(se_filter(SE_FILTER_PRICE, GOLD_ITEMS[i], 0, (double)p)) : p;
+}
 static const char* g_gold_prompt;
 static int g_gold_tri_was;
 static int gold_available(void) {
@@ -4602,6 +4625,7 @@ static void gold_bolts_tick(void) {
                 if (g_gold_got[i]) {
                     g_platinum |= (uint64_t)1 << (GOLD_BIT + i); /* collected: kept when the game next saves */
                     log_("Gold Bolt collected", 0);
+                    se_event(SE_EVENT_GOLD_BOLT, i, 0);
                 }
                 { /* its slot's gold taken off for half a second (0.0.29: the next moby in the slot, the
                    * wrench in hand, kept it), as the weapons' looks are (looks(), g_clear) */
@@ -4892,6 +4916,7 @@ static void displays_tick_inner(void) {
                 wr32(bolts, (uint32_t)((int32_t)rd32(bolts) - gold_price(best)));
                 g_platinum |= bit(GOLD_ITEMS[best]); /* kept in the book when the game next saves */
                 update_effective();
+                se_event(SE_EVENT_GOLD, GOLD_ITEMS[best], 0);
                 log_("Gold weapon bought: ", GOLD_NAME[best]);
             }
         }
@@ -5152,6 +5177,7 @@ static openrac_rac2_Hero_Update g_speed_original;
 static void bronze_glow(void);
 static void gold_glow_pass(void);
 static void nb_tick(void);
+static void se_tick(void);
 static void flash_pre(void), flash_post(void); /* bronze.h: the Blitz Cannon's and the Zodiac's screen flashes (1.0.20) */
 static void approach_speed(void) {
     flash_pre();
@@ -5162,6 +5188,7 @@ static void approach_speed(void) {
     bronze_glow(); /* 0.0.37: the Bronze coins' glow bronze (bronze.h) */
     gold_glow_pass(); /* 1.1.1: the Gold Bolts' glow gold (bronze.h) */
     nb_tick(); /* 1.1.1: the Nanotech upgrade's flash (bronze.h) */
+    se_tick(); /* 1.1.1: what other mods are told (api.h) */
     crystals_tick(); /* 0.0.46: Desert Crystals and moonstones feeding their enemies (crystals.h) */
     zodiac_hero(); /* 0.0.66: the Zodiac's pulse, the mod's (zodiac.h) */
     zap_credit(); /* 1.0.2: the Clank Zapper's kill credit */
@@ -5436,6 +5463,8 @@ typedef struct se_difficulty { uint32_t size; int (*vanilla_damage)(void); } se_
 static int se_vanilla_damage(void) { return D && g_dhold && g_dhold == cycle() + 1; }
 static const se_difficulty g_se_difficulty = {sizeof g_se_difficulty, se_vanilla_damage};
 
+#include "api.h" /* 1.1.1: the service other mods use */
+
 OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod) {
     int i;
     g_api = api;
@@ -5521,7 +5550,9 @@ OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod
         api->on_mods_loaded(mod, mods_loaded, 0) == OPENRAC_OK) {}
     else check_order();
     if (api->api_minor >= 42 && api->size >= offsetof(openrac_api, service_provide) + sizeof(void*) && api->service_provide)
-        api->service_provide(mod, "rac2-slims-endgame/difficulty", 1, &g_se_difficulty, sizeof g_se_difficulty);
+        g_se_api.version = se_ver(), /* 1.1.1 (api.h) */
+        api->service_provide(mod, "rac2-slims-endgame/difficulty", 1, &g_se_difficulty, sizeof g_se_difficulty),
+        api->service_provide(mod, SE_API_SERVICE, SE_API_VERSION, &g_se_api, sizeof g_se_api);
     rs_page_make(api); /* 1.0.5: the deaths on the pause menu's Specials page (OpenRAC 1.43 on) */
     log_(VERSION_LINE, 0);
     log_(D->name, 0);

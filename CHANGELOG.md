@@ -2,6 +2,7 @@
 
 ## Features
 
+- **For other modders:** Slim's Endgame offers the service `rac2-slims-endgame/api` (header `include/slims_endgame_api.h`). Another mod can find it, read its state, take over any feature, change its numbers and hear what it does. `docs/MODDING.md` describes every feature and how it works.
 - **Maktar Arena:** three new challenges: The Blitz!, the 90-second Timed Tag Team and Smackdown, each with its own rules.
   - The Timed Tag Team shows each boss's health bar, and its time left on the ROUND panel.
   - Rewards: The Annual Tournament 25,000 bolts, the Timed Tag Team 10,000, The Blitz! 5,000.

@@ -98,7 +98,9 @@ static float hit_divisor(uint32_t victim) {
     if (space_level() && (player_side(victim) || g_power_core)) return 1.0f; /* 0.0.73: the Power Core: the game's own (space.h) */
     if (g_level == 25 && g_mode == 2 && cycle() == 0) return 1.0f; /* 0.0.72: Hardcore's first playthrough: Wupash as the game has it */
     /* 0.0.46: an enemy fed by crystals takes 20% less again for each (crystals.h) */
-    return enemy_health(hc, victim) * (is_boss(victim) ? figure_of(hc, 2) : 1.0f) / crystal_taken(victim);
+    /* 1.1.1: each part left out while another mod has stood it down (api.h) */
+    return (SE_UP(SED_ENEMY_HEALTH) ? enemy_health(hc, victim) : 1.0f) * (is_boss(victim) && SE_UP(SED_BOSS_HEALTH) ? figure_of(hc, 2) : 1.0f) /
+           crystal_taken(victim);
 }
 
 /* 1.0.26 (a tester: a whole clip of a Seraph RYNO II barely marked the mech, Casual CM3; the user: its health is never
@@ -151,7 +153,7 @@ static void hit_divide(uint32_t moby, uint32_t hit) {
      * and Platinum ones included, its swing and its throw) hits that much harder as enemies' health has grown
      * since CM2 (this run's figure over CM2's: Casual CM3 x1.5, CM4 x2.25; Hardcore CM3 x1.4, CM4 x2), so each
      * wrench keeps its step over the last and none falls behind */
-    if (cycle() >= 3 && !giant_clank() && !clank_section() && (enemy(moby) || is_boss(moby) || maktar_boss(moby))) {
+    if (cycle() >= 3 && !giant_clank() && !clank_section() && SE_UP(SED_WRENCH_CATCHUP) && (enemy(moby) || is_boss(moby) || maktar_boss(moby))) {
         uint32_t src = rd32(hit + 0x20);
         if (in_ram(src) && rd16(src + 0xAA) == 71) {
             int hc = g_mode == 2 && !maktar_boss(moby);
@@ -162,6 +164,10 @@ static void hit_divide(uint32_t moby, uint32_t hit) {
     /* 1.0.1 (testers: Tabora's and Grelbin's crystals took 5-6 RYNO hits in CM3 Hardcore; the user: never meant):
      * the difficulty's division is for enemies and bosses only, not crystals, crates or other breakables */
     div = enemy(moby) || is_boss(moby) || maktar_boss(moby) || space_level() ? hit_divisor(moby) : 1.0f;
+    if ((enemy(moby) || is_boss(moby) || maktar_boss(moby) || space_level()) && se_filtered(SE_FILTER_ENEMY_HEALTH)) {
+        div = (float)se_filter(SE_FILTER_ENEMY_HEALTH, moby, 0, div); /* 1.1.1: other mods' filters (api.h) */
+        if (!(div > 0.0f)) div = 1.0f;
+    }
     if (div == 1.0f && mult == 1.0f) return;
     wrf(hit + 0x2C, d * mult / div);
     g_div_at[k] = hit, g_div_left[k] = rdf(hit + 0x2C);
@@ -174,8 +180,13 @@ static void take_damage(int32_t amount) {
     int32_t whole;
     /* 0.0.46: a crystal-fed enemy's hit 20% more for each crystal (crystals.h) */
     /* 0.0.72: never in the Giant Clank sections or space combat (the user, 19 Dec) */
-    if (amount <= 0 || g_enemy_hit != g_now || giant_clank() || clank_section() || space_level() ||
-        (d = figure(1) * crystal_dealt(g_enemy_hit_by)) == 1.0f) {
+    if (amount <= 0 || g_enemy_hit != g_now || giant_clank() || clank_section() || space_level()) {
+        g_damage_original(amount);
+        return;
+    }
+    d = (SE_UP(SED_ENEMY_DAMAGE) ? figure(1) : 1.0f) * crystal_dealt(g_enemy_hit_by); /* 1.1.1: stood down (api.h) */
+    if (se_filtered(SE_FILTER_ENEMY_DAMAGE)) d = (float)se_filter(SE_FILTER_ENEMY_DAMAGE, g_enemy_hit_by, amount, d);
+    if (d == 1.0f || !(d >= 0.0f)) {
         g_damage_original(amount);
         return;
     }
@@ -226,19 +237,19 @@ static void xp_shape(int cls, int64_t* h, int64_t* w, int item) {
         if (g_xp_slow && !last_version(i) && (i == 30 || i == 42 || i == 26 || i == 23 || i == 29)) pct -= 35;
         /* 1.0.3 (the user: XP far slower at Platinum Mega than at Hyper): a Platinum (or Gold) weapon takes Hardcore's
          * tier cut, 20%, at every version; other weapons 40% below their tiers, as before */
-        if (g_mode == 2 && !giant_clank()) pct -= (tiered(i) && last_version(i) && xp_step(g_tier[i])) || (g_platinum & bit(i)) ? 20 : 40;
+        if (g_mode == 2 && !giant_clank() && SE_UP(SED_XP_HARDCORE)) pct -= (tiered(i) && last_version(i) && xp_step(g_tier[i])) || (g_platinum & bit(i)) ? 20 : 40;
         if (g_xp_barlow && g_level == 4) w[i] = share(w[i], 85, 100);
         w[i] = share(w[i], pct, 100);
         /* 1.0.3 (the user, 27 Dec): below Ultra, a kill's weapon XP x the square root of the enemy health this run
          * puts on, counted from the first playthrough's (Hardcore's own x1.5 stays a cut): Casual CM2 x2, CM3 x2.45 */
-        if (!last_version(i) && !giant_clank()) { /* a held run (figure 1) gets none */
+        if (!last_version(i) && !giant_clank() && SE_UP(SED_XP_CATCHUP)) { /* a held run (figure 1) gets none */
             float more = figure(0) / CURVES[g_mode == 2][0].run[0];
             if (more > 1.0f) w[i] = (int64_t)((float)w[i] * sqrtf_(more) + 0.5f);
         }
     }
     if (*h > 0) {
         if (g_xp_barlow && g_level == 4) *h = share(*h, 85, 100);
-        if (g_mode == 2 && !giant_clank()) *h = share(*h, (int32_t)rd32(R(D->progress) + 8u) >= 40 ? 30 : 60, 100); /* max health */
+        if (g_mode == 2 && !giant_clank() && SE_UP(SED_XP_HARDCORE)) *h = share(*h, (int32_t)rd32(R(D->progress) + 8u) >= 40 ? 30 : 60, 100); /* max health */
     }
 }
 static void xp_before(void) {
@@ -248,13 +259,24 @@ static void xp_before(void) {
 }
 static void xp_after(uint32_t moby, int item) {
     int64_t h, w[ITEM_COUNT];
-    int i, any = 0;
+    int i, any = 0, fh = 0, fw = 0; /* 1.1.1: filtered: written even at 0, so a filter's 0 is none */
     h = (int64_t)(int32_t)rd32(health_xp_at()) - g_hxp_was;
     for (i = 0; i < ITEM_COUNT; i++) any |= (w[i] = (int64_t)(int32_t)rd32(R(D->exp) + 4u * (uint32_t)i) - g_xp_was[i]) > 0;
     if (h <= 0 && !any) return;
-    rk_raise(w); /* 1.0.3: this run's kills, not the save's (runkills.h) */
-    xp_shape(in_ram(moby) ? rd16(moby + 0xAA) : -2, &h, w, item);
-    if (h > 0) wr32(health_xp_at(), (uint32_t)(g_hxp_was + (int32_t)h));
+    { /* 1.1.1: what the game gave, for other mods' filters (api.h) */
+        int64_t h0 = h, w0[ITEM_COUNT];
+        for (i = 0; i < ITEM_COUNT; i++) w0[i] = w[i];
+        if (SE_UP(SED_XP_RUN_KILLS)) rk_raise(w); /* 1.0.3: this run's kills, not the save's (runkills.h) */
+        xp_shape(in_ram(moby) ? rd16(moby + 0xAA) : -2, &h, w, item);
+        if (h > 0 && (fh = se_filtered(SE_FILTER_HEALTH_XP)) != 0) h = se_i32(se_filter(SE_FILTER_HEALTH_XP, 0, (int32_t)h0, (double)h));
+        if ((fw = se_filtered(SE_FILTER_WEAPON_XP)) != 0)
+            for (i = 0; i < ITEM_COUNT; i++)
+                if (w[i] > 0) w[i] = se_i32(se_filter(SE_FILTER_WEAPON_XP, (uint32_t)i, (int32_t)w0[i], (double)w[i]));
+        if (fh && h < 0) h = 0;
+        for (i = 0; fw && i < ITEM_COUNT; i++)
+            if (w0[i] > 0 && w[i] <= 0) w[i] = 0, wr32(R(D->exp) + 4u * (uint32_t)i, (uint32_t)g_xp_was[i]);
+    }
+    if (h > 0 || fh) wr32(health_xp_at(), (uint32_t)(g_hxp_was + (int32_t)h));
     for (i = 0; i < ITEM_COUNT; i++)
         if (w[i] > 0) wr32(R(D->exp) + 4u * (uint32_t)i, (uint32_t)(g_xp_was[i] + (int32_t)w[i]));
 }
@@ -501,6 +523,24 @@ static int g_box_seen, g_save_up, g_ask_level = -3;
  * only once the game next saved: the user, 23 Dec, "sometimes no prompt"). g_ask_had_mode: the save had a mode as it
  * was asked (asked again: a new version of the mod, g_asked_ver). */
 static int g_ask_had_mode;
+/* The save's mode set, as the prompt's pick sets it (1.1.1: also other mods' set_mode, api.h): the book at once, and
+ * the listeners told */
+static void mode_set(int pick) {
+    int was = g_mode;
+    g_mode = (uint8_t)pick;
+    g_asked_ver = se_ver();
+    /* 0.0.94 (the user, 23 Dec): Deathless is no choice of its own: a Hardcore run with no death since it began
+     * (its stats counted from its start: a new game, a new run) is Deathless until one (rs_death); a run the
+     * mod met part way through can't say, so it isn't. Asked again (a new version): Hardcore kept keeps its
+     * Deathless as it was; Casual made Hardcore part way through is Hardcore without this run's rewards (3). */
+    if (g_mode != 2) g_deathless = 0;
+    else if (was == 1) g_deathless = 3;
+    else if (was != 2 || !g_deathless) g_deathless = rs_unbroken() ? 1 : 2;
+    store_now();
+    log_(g_mode != 2 ? "Casual Mode chosen" : g_deathless == 1 ? "Hardcore Mode chosen (Deathless so far)" :
+         g_deathless == 3 ? "Hardcore Mode chosen (from Casual part way through: no rewards this run)" : "Hardcore Mode chosen (not Deathless: a death, or met part way)", 0);
+    se_event(SE_EVENT_MODE, g_mode, 0);
+}
 static void endgame_tick(void) {
     int mode = (int32_t)rd32(R(D->game_mode));
     if (g_ask && g_ask_level != g_level) g_ask_level = g_level, g_box_seen = 0, g_ask_n = 0, g_save_up = 0; /* each level waits for its own box */
@@ -527,7 +567,7 @@ static void endgame_tick(void) {
     }
     if (g_ask && g_box_seen && ++g_ask_n >= 150 && !g_prompt_on && !(!g_mode && clock_unknown())) {
         g_ask = 0;
-        if (!g_mode || g_asked_ver != se_ver()) {
+        if ((!g_mode || g_asked_ver != se_ver()) && SE_UP(SED_PROMPT)) { /* 1.1.1: unless another mod has stood it down */
             g_ask_had_mode = g_mode;
             g_pl = PROMPT, g_pn = PROMPT_LINES, g_prompt_kind = 0, g_prompt_on = 1, g_pick = 0, g_prompt_w = 0, g_prompt_at = g_now, pause_sound();
             log_(g_mode ? "difficulty asked again (this version of Slim's Endgame hasn't asked this save)" : "difficulty asked", 0);
@@ -576,6 +616,7 @@ static void endgame_tick(void) {
         if (g_pick) {
             if (g_pick == 2) g_dhold = (uint8_t)(cycle() + 1);
             else if (g_dhold == (uint8_t)(cycle() + 1)) g_dhold = 0; /* 0.0.94: asked again, "Continue as is" ends this run's hold */
+            se_event(SE_EVENT_HOLD, g_dhold == (uint8_t)(cycle() + 1), 0);
             if (g_banner_pos) wrf(g_banner_pos, g_banner_y), g_banner_pos = 0;
             g_prompt_on = 0, g_pick = 0;
             pause_sound();
@@ -597,22 +638,10 @@ static void endgame_tick(void) {
         return;
     }
     if (g_pick) {
-        int was = g_mode;
-        g_mode = (uint8_t)g_pick;
-        g_asked_ver = se_ver();
-        /* 0.0.94 (the user, 23 Dec): Deathless is no choice of its own: a Hardcore run with no death since it began
-         * (its stats counted from its start: a new game, a new run) is Deathless until one (rs_death); a run the
-         * mod met part way through can't say, so it isn't. Asked again (a new version): Hardcore kept keeps its
-         * Deathless as it was; Casual made Hardcore part way through is Hardcore without this run's rewards (3). */
-        if (g_mode != 2) g_deathless = 0;
-        else if (was == 1) g_deathless = 3;
-        else if (was != 2 || !g_deathless) g_deathless = rs_unbroken() ? 1 : 2;
         if (g_banner_pos) wrf(g_banner_pos, g_banner_y), g_banner_pos = 0; /* the box's place back (0.0.28) */
-        g_prompt_on = 0, g_pick = 0;
+        g_prompt_on = 0;
         pause_sound();
-        store_now();
-        log_(g_mode != 2 ? "Casual Mode chosen" : g_deathless == 1 ? "Hardcore Mode chosen (Deathless so far)" :
-             g_deathless == 3 ? "Hardcore Mode chosen (from Casual part way through: no rewards this run)" : "Hardcore Mode chosen (not Deathless: a death, or met part way)", 0);
+        mode_set(g_pick), g_pick = 0;
         if (cycle() >= 2) { /* playthrough 3 on: the hold asked next (its own presses, after 50 ticks) */
             g_pl = HOLD, g_pn = (int)(sizeof HOLD / sizeof HOLD[0]), g_prompt_kind = 2;
             g_prompt_on = 1, g_prompt_w = 0, g_prompt_at = g_now;

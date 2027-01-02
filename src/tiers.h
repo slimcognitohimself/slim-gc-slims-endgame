@@ -514,6 +514,7 @@ static void tiers_xp(void) {
         g_tier[item] = (uint8_t)(t + 1);
         wr32(exp + 4u * (uint32_t)item, 0);
         tier_ammo(item);
+        se_event(SE_EVENT_TIER, item, t + 1);
         {
             const char* const* f = XP_FN[D - DISCS];
             two_fn fx = (two_fn)g_api->function(f[2]);

@@ -113,7 +113,7 @@ static int rc_slot(uint32_t draw) { /* slot 3's draw set (draw) or cleared (0); 
 /* Each tick, from hud_tick: the fade, the count's steps, slot 3. Returns 1 while the counter is up. */
 static int rc_tick(void) {
     int32_t now = raritanium_now();
-    int want = g_api->api_minor >= 41 && rc_wanted();
+    int want = g_api->api_minor >= 41 && SE_UP(SED_RARITANIUM_COUNTER) && rc_wanted();
     g_rc_a += want ? 0.1f : -0.1f;
     if (g_rc_a > 1.0f) g_rc_a = 1.0f;
     if (g_rc_a <= 0.0f) {

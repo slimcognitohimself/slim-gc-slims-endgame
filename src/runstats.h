@@ -486,13 +486,18 @@ static void rs_tick(void) {
         uint32_t boss;
         if (shown_visit != g_rs_visit && (boss = rs_find(4576, 0)) != 0 && rd8(boss + 0x20) == 21) {
             shown_visit = g_rs_visit;
+            g_won = cycle() == 0 && g_mode == 2 && g_deathless != 3 ? (uint8_t)(1 | (g_deathless == 1 ? 2 : 0)) : 0; /* 0.0.94: 3, Hardcore from part way: none */
+            g_card_before = rs_card();
+            se_event(SE_EVENT_RUN_BEATEN, g_won, 0); /* 1.1.1 (api.h) */
+            if (!SE_UP(SED_RUN_STATS)) { /* 1.1.1: another mod shows its own: the rewards as ever, no screen */
+                log_("Protopet beaten: the playthrough stats left to another mod", 0);
+                return;
+            }
             if (g_api->moby_drive && g_api->moby_slot_of) {
                 int slot = g_api->moby_slot_of(boss);
                 if (slot >= 0 && g_api->moby_drive(g_mod, slot, 1) == OPENRAC_HOOK_OK) g_rs_slot = slot;
             }
             if (g_rs_slot < 0) log_("playthrough stats: the Protopet's update could not be held (the game's question may come first)", 0);
-            g_won = cycle() == 0 && g_mode == 2 && g_deathless != 3 ? (uint8_t)(1 | (g_deathless == 1 ? 2 : 0)) : 0; /* 0.0.94: 3, Hardcore from part way: none */
-            g_card_before = rs_card();
             rs_build();
             if (g_prompt_on) prompt_close();
             g_pl = g_rs_pl, g_pn = g_rs_pn, g_prompt_kind = 4;
