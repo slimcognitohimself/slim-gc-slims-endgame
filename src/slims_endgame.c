@@ -32,7 +32,7 @@
 #include "openrac/games/rac2.h"
 #include "../include/slims_endgame_api.h" /* 1.1.1: the service other mods use (api.h) */
 
-#define SE_VERSION "1.1.1"
+#define SE_VERSION "1.1.2"
 OPENRAC_MOD_DEFINE("rac2-slims-endgame", SE_VERSION)
 #define VERSION_LINE "Slim's Endgame " SE_VERSION " loaded"
 /* 0.0.94: the version as a number ((major x 100 + minor) x 100 + patch, never 0): the version a save's difficulty
