@@ -74,6 +74,14 @@
       "section": "Light Sensitivity"
     },
     {
+      "key": "mininuke_flash_off",
+      "name": "No Mini-Nuke Screen Flash",
+      "type": "bool",
+      "default": true,
+      "description": "The Mini-Nuke's blast no longer flashes the whole screen white (its rings, shell and ripple stay).",
+      "section": "Light Sensitivity"
+    },
+    {
       "key": "nanotech_flash_off",
       "name": "No Nanotech Upgrade Screen Flash",
       "type": "bool",

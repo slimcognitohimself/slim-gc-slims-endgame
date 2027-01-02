@@ -112,7 +112,7 @@ static void oh_recount(void) {
     if (lift) wr32(oh_max_at(), 79u);
     was = (int32_t)rd32(oh_max_at());
     g_recount_original();
-    if ((int32_t)rd32(oh_max_at()) > was) g_nb_watch = 30; /* 1.1.1: a level up: its burst looked for (bronze.h nb_tick) */
+    if ((int32_t)rd32(oh_max_at()) > was) g_nb_watch = 30; /* 1.1.1: a level up: its burst looked for (bronze.h sf_tick) */
     if (!lift) return;
     if ((int32_t)rd32(oh_max_at()) == 79) { wr32(oh_max_at(), 80u); return; }
     g_oh_lvlup = 0, g_oh_pool = g_oh_max;

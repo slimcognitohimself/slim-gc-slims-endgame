@@ -13,7 +13,7 @@
 - **Texture packs:** the tier borders are drawn by the game itself round whatever icon it draws (1.0.24), so a texture pack's weapon icons, HD or not, get them as soon as a weapon is tiered, with no setting and no restart.
 - **No Blitz Cannon Screen Flash** and **No Zodiac Screen Flash** settings (on by default): the white flash over the whole screen when they fire is removed.
 - **No HK22 Gun Screen Flash** setting (on by default): the white flash over the whole screen when its missiles explode is removed.
-- **Light Sensitivity** section at the top of the settings: the Blitz Cannon, Zodiac and HK22 Gun flash options, plus **No Vaporizer Screen Flash** and **No Nanotech Upgrade Screen Flash** (both on by default).
+- **Light Sensitivity** section at the top of the settings: the Blitz Cannon, Zodiac and HK22 Gun flash options, plus **No Vaporizer Screen Flash**, **No Mini-Nuke Screen Flash** and **No Nanotech Upgrade Screen Flash** (all on by default).
 - Tier borders are thinner (1.5 pixels, was 2).
 - The tiered Clank Shocker's icon uses the Clank Zapper's white.
 - **Walloper:** its punch now does the damage of its version (V1 3, Mega 30, the tiers their own); the game always did 3.
@@ -30,6 +30,7 @@
 
 - Gold Bolts' glow is gold; it still showed the Platinum Bolt's.
 - No Nanotech Upgrade Screen Flash works; the white flash still showed.
+- No HK22 Gun Screen Flash and No Vaporizer Screen Flash work; their white flashes still showed.
 - **Overhealth** (health 81 to 400):
   - It now appears and disappears with the rest of the Nanotech HUD (pausing, scenes, level loads, respawns).
   - Hits it takes now fail no-hit challenges: The Blitz!, Dodge Chainblade and Wrench Expert.
